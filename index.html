@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF Rename & Move Tool - CMD Generator</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+  <style>
+    :root {
+      --app-bg: #f8f9fa;
+      --panel-bg: #ffffff;
+      --border-color: #dee2e6;
+      --active-blue: #e7f1ff;
+      --active-blue-border: #0d6efd;
+    }
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: var(--app-bg);
+      color: #334155;
+      min-height: 100vh;
+    }
+    .workspace-shell {
+      background-color: var(--panel-bg);
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+    }
+    .wire-label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #64748b;
+      margin-bottom: 0.25rem;
+      display: block;
+    }
+    .wire-input {
+      border: 1px solid #cbd5e1;
+      font-size: 0.85rem;
+    }
+    .wire-listbox {
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      overflow-y: auto;
+      background: #fff;
+    }
+    .file-listbox { height: 250px; }
+    .recommend-listbox { height: 150px; }
+    .wire-listbox .list-group-item {
+      border: none;
+      border-bottom: 1px solid #f1f5f9;
+      padding: 0.5rem 0.75rem;
+      font-size: 0.82rem;
+      cursor: pointer;
+    }
+    .wire-listbox .list-group-item.active {
+      background-color: var(--active-blue);
+      color: #0d6efd;
+      font-weight: 600;
+      border-left: 4px solid var(--active-blue-border);
+    }
+    .wire-listbox .list-group-item.fuzzy-match {
+      background-color: #fef9c3;
+      border-left: 4px solid #facc15;
+    }
+    .preview-frame {
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      background-color: #e2e8f0;
+      height: calc(100vh - 220px);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .preview-canvas-wrapper {
+      flex: 1;
+      overflow: auto;
+      display: flex;
+      justify-content: center;
+      padding: 20px;
+      background: #cbd5e1;
+    }
+    #pdfCanvas {
+      background-color: #ffffff;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+    }
+    .cmd-output {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85rem;
+      background-color: #000000 !important;
+      color: #00ff00 !important;
+      border-radius: 6px;
+      padding: 1rem;
+      min-height: 100px;
+      max-height: 200px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      border: 2px solid #334155;
+      position: relative;
+    }
+    .copy-badge {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      cursor: pointer;
+      font-size: 0.7rem;
+      background: #444;
+      color: #fff;
+      padding: 2px 6px;
+      border-radius: 4px;
+      z-index: 10;
+    }
+    .copy-badge:hover {
+      background: #666;
+    }
+  </style>
+</head>
+<body>
+
+  <nav class="navbar navbar-expand-md bg-white border-bottom py-2 mb-3">
+    <div class="container-fluid px-4">
+      <span class="navbar-brand d-flex align-items-center gap-2 fw-bold text-dark fs-6">
+        <i class="bi bi-terminal-fill text-primary"></i>
+        <span>PDF Rename & Move CMD Generator</span>
+      </span>
+      <div class="ms-auto d-flex gap-2">
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#settingsModal">
+          <i class="bi bi-gear"></i> Cài đặt
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container-fluid px-4">
+    <div class="row g-3">
+      <!-- Left Column -->
+      <div class="col-12 col-lg-4 col-xl-3 d-flex flex-column gap-3">
+        
+        <div class="workspace-shell p-3 d-flex flex-column gap-3">
+          <!-- Source Path -->
+          <div>
+            <label class="wire-label">Source Path (Thư mục chứa file)</label>
+            <div class="input-group input-group-sm mb-2">
+              <select id="selFavPaths" class="form-select wire-input" style="max-width: 120px;" onchange="applyFavoritePath()">
+                <option value="">Yêu thích</option>
+              </select>
+              <input type="text" id="txtSourcePath" class="form-control wire-input" value="C:\\users\\Gz\\projects\\" />
+              <button class="btn btn-outline-secondary" id="btnBrowse"><i class="bi bi-folder"></i></button>
+            </div>
+            <input type="file" id="fallbackDirInput" webkitdirectory directory multiple class="d-none" />
+          </div>
+
+          <!-- File List -->
+          <div>
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label class="wire-label mb-0">Danh sách file</label>
+              <span class="badge bg-secondary" id="fileCount">0</span>
+            </div>
+            <div id="lstFileList" class="list-group wire-listbox file-listbox mb-2"></div>
+            <button type="button" id="btnFilterPdf" class="btn btn-sm btn-outline-danger w-100 fw-bold py-1">
+              <i class="bi bi-filter"></i> Lọc PDF Only
+            </button>
+          </div>
+
+          <!-- Rename -->
+          <div>
+            <label class="wire-label">Đổi tên (Rename)</label>
+            <input type="text" id="txtRename" class="form-control wire-input mb-2" placeholder="Nhập tên mới..." />
+            <button type="button" id="btnGenRename" class="btn btn-sm btn-warning w-100 fw-bold">
+              <i class,="bi bi-pencil-square"></i> Sinh lệnh Rename
+            </button>
+          </div>
+
+          <!-- Move -->
+          <div>
+            <label class="wire-label">Di chuyển (Move)</label>
+            <div class="input-group input-group-sm mb-2">
+              <input type="text" id="txtMovePath" class="form-control wire-input" placeholder="Đường dẫn đích..." />
+              <button type="button" id="btnGenMove" class="btn btn-sm btn-primary fw-bold">
+                <i class="bi bi-arrow-right-circle"></i> Sinh lệnh Move
+              </button>
+            </div>
+            <label class="wire-label">Gợi ý thư mục (Fuzzy match)</label>
+            <div id="lstRecommendPath" class="list-group wire-listbox recommend-listbox"></div>
+          </div>
+        </div>
+
+        <!-- CMD Output Area -->
+        <div class="workspace-shell p-3">
+          <label class="wire-label text-primary">CMD Code Block (Copy to CMD)</label>
+          <div class="cmd-output" id="cmdOutput">
+            <span class="copy-badge" id="btnCopyCmd">Copy</span>
+            <div id="cmdContent" class="text-muted">Chưa có lệnh nào được sinh ra...</div>
+          </div>
+          <button type="button" id="btnClearCmd" class="btn btn-sm btn-link text-decoration-none text-muted mt-1" style="font-size: 0.7rem;">Xóa log</button>
+        </div>
+      </div>
+
+      <!-- Right Column: PDF Preview -->
+      <div class="col-12 col-lg-8 col-xl-9">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <div class="d-flex align-items-center gap-2">
+            <span class="wire-label mb-0">Preview:</span>
+            <span id="previewFileName" class="small fw-medium text-truncate">—</span>
+          </div>
+          <div class="btn-group btn-group-sm">
+            <button class="btn btn-outline-secondary" id="btnPrevPage"><i class="bi bi-chevron-left"></i></button>
+            <span class="btn btn-light border disabled px-3" id="pageIndicator">1 / 1</span>
+            <button class="btn btn-outline-secondary" id="btnNextPage"><i class="bi bi-chevron-right"></i></button>
+            <div class="vr mx-1"></div>
+            <button class="btn btn-outline-secondary" id="btnZoomOut"><i class="bi bi-zoom-out"></i></button>
+            <button class="btn btn-outline-secondary" id="btnZoomIn"><i class="bi bi-zoom-in"></i></button>
+          </div>
+        </div>
+        <div class="preview-frame">
+          <div class="preview-canvas-wrapper">
+            <canvas id="pdfCanvas"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Settings Modal -->
+  <div class="modal fade" id="settingsModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-content">
+        <div class="modal-header py-2">
+          <h6 class="modal-title fw-bold">Cài đặt Hệ thống</h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row">
+            <div class="col-md-6">
+              <label class="wire-label">Thư mục Gợi ý (Mỗi dòng 1 path)</label>
+              <textarea id="txtRecommendEditor" class="form-control wire-input font-monospace" rows="8" placeholder="C:\Docs\ Folder1"></textarea>
+            </div>
+            <div class="col-md-6">
+              <label class="wire-label">Đường dẫn Yêu thích (Name | Path)</label>
+              <textarea id="txtFavPathsEditor" class="form-//input wire-input font-monospace" rows="8" placeholder="Temp | C:\Temps"></textarea>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer py-2">
+          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Đóng</button>
+          <button type="button" id="btnSaveSettings" class="btn btn-sm btn-primary">Lưu thay đổi</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+    const state = {
+      sourcePath: 'C:\\users\\Gz\\projects\\',
+      recommendPaths: [],
+      favPaths: [],
+      files: [],
+      filteredFiles: [],
+      isFiltered: false,
+      selectedFileIdx: -1,
+      pdfDoc: null,
+      pageNum: 1,
+      scale: 1.2,
+      pageRendering: false,
+      pageNumPending: null
+    };
+
+    function loadSettings() {
+      const savedRec = localStorage.getItem('pdf_rename_recommend_paths');
+      state.recommendPaths = savedRec ? JSON.parse(savedRec) : ['Document', 'Cong van', 'Ho so', 'Phu luc'];
+      document.getElementById('txtRecommendEditor').value = state.recommendPaths.join('\n');
+
+      const savedFav = localStorage.getItem('pdf_rename_fav_paths');
+      state.favPaths = savedFav ? JSON.parse(savedFav) : [{name: 'Temp', path: 'C:\\Temps'}];
+      document.getElementById('txtFavPathsEditor').value = state.favPaths.map(f => `${f.name} | ${f.path}`).join('\n');
+      
+      renderRecommendList();
+      renderFavDropdown();
+    }
+
+    function saveSettings() {
+      const recVal = document.getElementById('txtRecommendEditor').value;
+      state.recommendPaths = recVal.split('\n').map(s => s.trim()).filter(Boolean);
+      localStorage.setItem('pdf_rename_recommend_paths', JSON.stringify(state.recommendPaths));
+
+      const favVal = document.getElementById('txtFavPathsEditor').value;
+      state.favPaths = favVal.split('\n').map(line => {
+        const parts = line.split('|');
+        return parts.length === 2 ? { name: parts[0].trim(), path: parts[1].trim() } : null;
+      }).filter(Boolean);
+      localStorage.setItem('pdf_rename_fav_paths', JSON.stringify(state.favPaths));
+
+      renderRecommendList();
+      renderFavDropdown();
+      bootstrap.Modal.getInstance(document.getElementById('settingsModal')).hide();
+    }
+
+    function renderFavDropdown() {
+      const sel = document.getElementById('selFavPaths');
+      sel.innerHTML = '<option value="">Yêu thích</option>';
+      state.favPaths.forEach((f, i) => {
+        const opt = document.createElement('option');
+        opt.value = f.path;
+        opt.textContent = f.name;
+        sel.appendChild(opt);
+      });
+    }
+
+    function applyFavoritePath() {
+      const path = document.getElementById('selFavPaths').value;
+      if (path) {
+        document.getElementById('txtSourcePath').value = path;
+      }
+    }
+
+    function splitFileName(name) {
+      const lastDot = name.lastIndexOf('.');
+      return lastDot === -1 ? { base: name, ext: '' } : { base: name.substring(0, lastDot), ext: name.substring(lastDot) };
+    }
+
+    function appendCmd(text) {
+      const content = document.getElementById('cmdContent');
+      if (content.textContent.includes('Chưa có lệnh')) content.innerHTML = '';
+      const line = document.createElement('div');
+      line.className = 'mb-1';
+      line.textContent = text;
+      content.appendChild(line);
+      document.getElementById('cmdOutput').scrollTop = document.getElementById('cmdOutput').scrollHeight;
+    }
+
+    function handleRenameInput() {
+      const newName = document.getElementById('txtRename').value.toLowerCase();
+      const items = document.querySelectorAll('#lstRecommendPath .list-group-item');
+      items.forEach(item => {
+        const folderName = item.textContent.toLowerCase();
+        if (newName && folderName.includes(newName)) item.classList.add('fuzzy-match');
+        else item.classList.remove('fuzzy-match');
+      });
+    }
+
+    function generateRenameCmd() {
+      const currentList = state.isFiltered ? state.filteredFiles : state.files;
+      if (state.selectedFileIdx === -1 || !currentList[state.selectedFileIdx]) return alert('Hãy chọn một file!');
+      const file = currentList[state.selectedFileIdx];
+      const newBase = document.getElementById('txtRename').value.trim();
+      if (!newBase) return alert('Nhập tên mới!');
+      const { ext } = splitFileName(file.name);
+      const newFullName = newBase + ext;
+      const source = document.getElementById('txtSourcePath').value;
+      appendCmd(`ren "${source}\\${file.name}" "${newFullName}"`);
+    }
+
+    function generateMoveCmd() {
+      const currentList = state.isFiltered ? state.filteredFiles : state.files;
+      if (state.selectedFileIdx === -1 || !currentList[state.selectedFileIdx]) return alert('Hãy chọn một file!');
+      const file = currentList[state.selectedFileIdx];
+      const destPath = document.getElementById('txtMovePath').value.trim();
+      if (!destPath) return alert('Nhập đường dẫn đích!');
+      const source = document.getElementById('txtSourcePath').value;
+      const newBase = document.getElementById('txtRename').value.trim();
+      const { ext } = splitFileName(file.name);
+      const finalName = newBase ? (newBase + ext) : file.name;
+      const cleanDest = destPath.replace(/[\\/]+$/, '');
+      appendCmd(`move "${source}\\${file.name}" "${cleanDest}\\${finalName}"`);
+    }
+
+    async function renderPdfPage(num) {
+      if (!state.pdfDoc) return;
+      state.pageRendering = true;
+      const page = await state.pdfDoc.getPage(num);
+      const canvas = document.getElementById('pdfCanvas');
+      const ctx = canvas.getContext('2d');
+      const viewport = page.getViewport({ scale: state.scale });
+      canvas.height = viewport.height;
+      canvas.width = viewport.width;
+      await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+      state.pageRendering = false;
+      document.getElementById('pageIndicator').textContent = `${num} / ${state.pdfDoc.numPages}`;
+    }
+
+    async function selectFile(idx) {
+      state.selectedFileIdx = idx;
+      const currentList = state.isFiltered ? state.filteredFiles : state.files;
+      const file = currentList[idx];
+      document.getElementById('previewFileName').textContent = file.name;
+      document.getElementById('txtRename').value = splitFileName(file.name).base;
+      renderFileList();
+      if (file.fileObj) {
+        const arrayBuffer = await file.fileObj.arrayBuffer();
+        state.pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        state.pageNum = 1;
+        renderPdfPage(state.pageNum);
+      }
+    }
+
+    function renderFileList() {
+      const list = document.getElementById('lstFileList');
+      list.innerHTML = '';
+      const currentList = state.isFiltered ? state.filteredFiles : state.files;
+      currentList.forEach((f, i) => {
+        const item = document.createElement('button');
+        item.className = `list-group-item list-group-item-action ${i === state.selectedFileIdx ? 'active' : ''}`;
+        item.textContent = f.name;
+        item.onclick = () => selectFile(i);
+        list.appendChild(item);
+      });
+      document.getElementById('fileCount').textContent = currentList.length;
+    }
+
+    function renderRecommendList() {
+      const list = document.getElementById('lstRecommendPath');
+      list.innerHTML = '';
+      state.recommendPaths.forEach(path => {
+        const item = document.createElement('button');
+        item.className = 'list-group-item list-group-item-action';
+        item.textContent = path;
+        item.onclick = () => { document.getElementById('txtMovePath').value = path; };
+        list.appendChild(item);
+      });
+    }
+
+    document.getElementById('btnBrowse').onclick = () => document.getElementById('fallbackDirInput').click();
+    document.getElementById('fallbackDirInput').onchange = async (e) => {
+      const files = Array.from(e.target.files);
+      state.files = files.map(f => ({ name: f.name, fileObj: f }));
+      state.files.sort((a,b) => a.name.localeCompare(b.name));
+      state.filteredFiles = state.files.filter(f => f.name.toLowerCase().endsWith('.pdf'));
+      state.isFiltered = false;
+      state.selectedFileIdx = -1;
+      renderFileList();
+      if (state.files.length > 0) selectFile(0);
+    };
+    document.getElementById('btnFilterPdf').onclick = () => {
+      state.isFiltered = !state.isFiltered;
+      state.selectedFileIdx = -1;
+      renderFileList();
+    };
+    document.getElementById('btnGenRename').onclick = generateRenameCmd;
+    document.getElementById('btnGenMove').onclick = generateMoveCmd;
+    document.getElementById('txtRename').oninput = handleRenameInput;
+    document.getElementById('btnSaveSettings').onclick = saveSettings;
+    document.getElementById('btnClearCmd').onclick = () => {
+      document.getElementById('cmdContent').innerHTML = '<div class="text-muted">Chưa có lệnh nào được sinh ra...</div>';
+    };
+    document.getElementById('btnCopyCmd').onclick = () => {
+      const text = document.getElementById('cmdContent').innerText;
+      navigator.clipboard.writeText(text).then(() => alert('Đã copy mã CMD!'));
+    };
+    document.getElementById('btnPrevPage').onclick = () => { if(state.pageNum > 1) renderPdfPage(--state.pageNum); };
+    document.getElementById('btnNextPage').onclick = () => { if(state.pdfDoc && state.pageNum < state.pdfDoc.numPages) renderPdfPage(++state.pageNum); };
+    document.getElementById('btnZoomIn').onclick = () => { state.scale += 0.2; renderPdfPage(state.pageNum); };
+    document.getElementById('btnZoomOut').onclick = () => { state.scale -= 0.2; renderPdfPage(state.pageNum); };
+
+    // ENTER KEY SUPPORT
+    document.getElementById('txtRename').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        generateRenameCmd();
+      }
+    });
+    document.getElementById('txtMovePath').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        generateMoveCmd();
+      }
+    });
+
+    window.onload = () => {
+      loadSettings();
+      renderRecommendList();
+    };
+  </script>
+</body>
+</html>

@@ -4,479 +4,1468 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PDF Rename & Move Tool - CMD Generator</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231a73e8'/%3E%3Cpath d='M9 11l5 5-5 5M16 21h7' fill='none' stroke='%23ffffff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
 
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- Tất cả tài nguyên nằm trong ./assets (offline). Xem ASSETS.md -->
+  <link rel="stylesheet" href="assets/fonts/fonts.css" />
+  <link rel="stylesheet" href="assets/bootstrap/bootstrap.min.css" />
+  <link rel="stylesheet" href="assets/bootstrap-icons/bootstrap-icons.min.css" />
+  <script src="assets/pdfjs/pdf.min.js"></script>
+  <!-- Mã nguồn worker nhúng sẵn (tạo từ pdf.worker.min.js, xem ASSETS.md) để chạy worker THẬT khi mở bằng file:// -->
+  <script src="assets/pdfjs/pdf.worker.inline.js"></script>
 
   <style>
+    /* Theme đồng bộ với html-ocr (Google/Material light palette) */
     :root {
-      --app-bg: #f8f9fa;
-      --panel-bg: #ffffff;
-      --border-color: #dee2e6;
-      --active-blue: #e7f1ff;
-      --active-blue-border: #0d6efd;
+      --left-w: 440px;
+      --primary-color: #1a73e8;
+      --primary-color-hover: #1557b0;
+      --background-color: #f4f6f9;
+      --card-bg: #ffffff;
+      --surface-subtle: #fafbfc;
+      --surface-muted: #f1f3f4;
+      --ink: #202124;
+      --muted: #5f6368;
+      --line: #dadce0;
+      --line-soft: #e8eaed;
+      --hl: #e8f0fe;
+      --hl-border: #c2d9fc;
+      --hl-line: #1a73e8;
+      --success-color: #188038;
+      --warn-color: #b06000;
+      --error-color: #d93025;
+      --bs-primary: #1a73e8;
+      --bs-primary-rgb: 26, 115, 232;
+      --bs-success: #188038;
+      --bs-success-rgb: 24, 128, 56;
+      --bs-danger: #d93025;
+      --bs-danger-rgb: 217, 48, 37;
+      --bs-warning: #b06000;
+      --bs-body-color: #202124;
+      --bs-border-color: #dadce0;
     }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; overflow: hidden; }
     body {
-      font-family: 'Inter', sans-serif;
-      background-color: var(--app-bg);
-      color: #334155;
-      min-height: 100vh;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      font-size: 13.5px; line-height: 1.45; color: var(--ink); background: var(--background-color);
     }
-    .workspace-shell {
-      background-color: var(--panel-bg);
-      border: 1px solid #cbd5e1;
-      border-radius: 12px;
-      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+    body.resizing { user-select: none; cursor: col-resize; }
+
+    .app { display: flex; width: 100%; height: 100vh; height: 100dvh; }
+
+    /* ---------- Buttons & Inputs theo theme html-ocr ---------- */
+    .btn { border-radius: 6px; font-weight: 500; transition: background-color .15s, border-color .15s, color .15s; }
+    .btn-sm { font-size: 12.5px; }
+    .btn-primary { background-color: var(--primary-color); border-color: var(--primary-color); color: #fff; }
+    .btn-primary:hover, .btn-primary:focus-visible { background-color: var(--primary-color-hover); border-color: var(--primary-color-hover); color: #fff; }
+    .btn-success { background-color: var(--success-color); border-color: var(--success-color); color: #fff; }
+    .btn-success:hover, .btn-success:focus-visible { background-color: #136b2e; border-color: #136b2e; color: #fff; }
+    .btn-outline-secondary { background-color: #fff; color: var(--ink); border-color: var(--line); }
+    .btn-outline-secondary:hover, .btn-outline-secondary:focus-visible { background-color: var(--surface-muted); border-color: #bdc1c6; color: var(--ink); }
+    .btn-outline-secondary:disabled { background-color: #fff; color: #9aa0a6; border-color: var(--line-soft); }
+    .btn-secondary { background-color: var(--hl); color: var(--primary-color); border-color: var(--hl-border); font-weight: 600; }
+    .btn-secondary:hover, .btn-secondary:focus-visible { background-color: #d2e3fc; color: var(--primary-color-hover); border-color: #aecbfa; }
+    .btn-outline-danger { background-color: #fff; color: var(--error-color); border-color: #f5c2c7; }
+    .btn-outline-danger:hover, .btn-outline-danger:focus-visible { background-color: #fce8e6; border-color: var(--error-color); color: var(--error-color); }
+    .btn-danger { background-color: var(--error-color); border-color: var(--error-color); color: #fff; }
+    .btn-danger:hover, .btn-danger:focus-visible { background-color: #b3261e; border-color: #b3261e; color: #fff; }
+    .badge.bg-secondary { background-color: var(--muted) !important; border-radius: 999px; font-size: 11px; font-weight: 600; padding: 2px 7px; }
+    .badge-version { font-size: 11px; font-weight: 600; color: var(--primary-color); background-color: var(--hl); border: 1px solid var(--hl-border); padding: 1px 7px; border-radius: 999px; flex: none; }
+    .form-control:focus, .form-select:focus { border-color: var(--primary-color); box-shadow: 0 0 0 2px rgba(26, 115, 232, .2); }
+
+    /* ---------- Panel trái ---------- */
+    #leftPanel {
+      width: var(--left-w); min-width: 320px; flex: none; min-height: 0;
+      display: flex; flex-direction: column; background: var(--card-bg); border-right: 1px solid var(--line);
     }
-    .wire-label {
-      font-size: 0.8rem;
-      font-weight: 600;
-      color: #64748b;
-      margin-bottom: 0.25rem;
-      display: block;
+    .left-head {
+      flex: none; display: flex; align-items: center; gap: 8px;
+      padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--card-bg);
     }
-    .wire-input {
-      border: 1px solid #cbd5e1;
-      font-size: 0.85rem;
+    .left-head .title { font-weight: 700; color: var(--primary-color); font-size: 14px; min-width: 0; }
+    .left-scroll {
+      flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 10px; background: var(--background-color);
     }
-    .wire-listbox {
-      border: 1px solid #cbd5e1;
-      border-radius: 6px;
-      overflow-y: auto;
-      background: #fff;
+    .left-scroll > section {
+      background: var(--card-bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 11px;
     }
-    .file-listbox { height: 250px; }
-    .recommend-listbox { height: 150px; }
-    .wire-listbox .list-group-item {
-      border: none;
-      border-bottom: 1px solid #f1f5f9;
-      padding: 0.5rem 0.75rem;
-      font-size: 0.82rem;
-      cursor: pointer;
+    .left-foot {
+      flex: none; border-top: 1px solid var(--line); background: var(--surface-subtle);
+      padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 6px;
     }
-    .wire-listbox .list-group-item.active {
-      background-color: var(--active-blue);
-      color: #0d6efd;
-      font-weight: 600;
-      border-left: 4px solid var(--active-blue-border);
+
+    .wire-label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
+    .wire-input, .wire-input:focus { background-color: #fff; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: var(--ink); }
+    .input-group > .wire-input:not(:last-child) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+    .input-group > .wire-input:not(:first-child) { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+    #grantBar { background-color: #fff8e1; border-color: #f6c278; color: var(--warn-color); border-radius: 6px; }
+
+    .sec-files { flex: 1 0 175px; display: flex; flex-direction: column; min-height: 0; }
+    .file-list { flex: 1 1 auto; min-height: 120px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; background: #fff; outline: none; }
+    .file-list:focus-visible { border-color: var(--hl-line); box-shadow: 0 0 0 2px rgba(26, 115, 232, .2); }
+    .fitem {
+      display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--surface-muted);
+      border-left: 3px solid transparent; background: #fff; padding: 6px 10px; font-size: 12.5px;
+      word-break: break-all; cursor: pointer; color: var(--ink); transition: background-color .12s;
     }
-    .wire-listbox .list-group-item.fuzzy-match {
-      background-color: #fef9c3;
-      border-left: 4px solid #facc15;
+    .fitem:last-child { border-bottom: 0; }
+    .fitem:hover { background: var(--hl); }
+    .fitem.active { background: var(--hl); color: var(--primary-color); font-weight: 600; border-left-color: var(--hl-line); }
+    .fitem .fnew { color: var(--muted); font-style: italic; font-weight: 400; }
+    .fitem.deleted .fold { text-decoration: line-through; color: var(--muted); }
+    .fchip, .fdel { display: inline-block; margin-left: 6px; padding: 0 7px; font-size: 11px; font-weight: 500; border-radius: 999px; vertical-align: baseline; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fchip { color: var(--muted); background: var(--surface-muted); border: 1px solid var(--line); }
+    .fdel { color: #b3261e; background: #fce8e6; border: 1px solid #f5c2c7; }
+
+    .move-wrap { position: relative; }
+    .move-pop {
+      display: none; position: absolute; z-index: 30; left: 0; right: 0; top: 100%; margin-top: 4px;
+      background: #fff; border: 1px solid var(--line); border-radius: 8px;
+      box-shadow: 0 6px 20px rgba(32, 33, 36, .16); max-height: 260px; overflow-y: auto;
     }
-    .preview-frame {
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      background-color: #e2e8f0;
-      height: calc(100vh - 220px);
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
+    .move-pop.up { top: auto; bottom: 100%; margin: 0 0 6px; }
+    .move-pop.show { display: block; }
+    .mp-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 6px 10px; font-size: 12.5px; cursor: pointer; background: #fff;
+      border-left: 3px solid transparent; border-bottom: 1px solid var(--surface-muted);
     }
-    .preview-canvas-wrapper {
-      flex: 1;
-      overflow: auto;
-      display: flex;
-      justify-content: center;
-      padding: 20px;
-      background: #cbd5e1;
+    .mp-item:last-child { border-bottom: 0; }
+    .mp-item:hover, .mp-item.sel { background: var(--hl); }
+    .mp-item.sel { border-left-color: var(--hl-line); color: var(--primary-color); font-weight: 500; }
+    .mp-item .mp-root { color: var(--muted); font-size: 11px; white-space: nowrap; font-weight: 400; }
+    .mp-empty { padding: 8px 10px; color: var(--muted); font-size: 12.5px; background: #fff; }
+
+    .cmd-block {
+      display: block; text-align: left; vertical-align: top;
+      background: #13161b; color: #4ade80; border: 1px solid #2b303a; border-radius: 8px;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px;
+      padding: 7px 10px; min-height: 96px; max-height: 128px; overflow-y: auto;
+      white-space: pre-wrap; word-break: break-all;
     }
-    #pdfCanvas {
-      background-color: #ffffff;
-      box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+    .cmd-block .cmd-line { margin-bottom: 3px; }
+    .cmd-block .cmd-empty { color: #80868b; }
+    .log-block {
+      display: block; text-align: left; background: #ffffff; border: 1px solid var(--line); border-radius: 6px;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; color: var(--ink);
+      padding: 5px 8px; height: 74px; overflow-y: auto; white-space: pre-wrap; word-break: break-word; line-height: 1.45;
     }
-    .cmd-output {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.85rem;
-      background-color: #000000 !important;
-      color: #00ff00 !important;
-      border-radius: 6px;
-      padding: 1rem;
-      min-height: 100px;
-      max-height: 200px;
-      overflow-y: auto;
-      white-space: pre-wrap;
-      border: 2px solid #334155;
-      position: relative;
+    .log-block > div { padding: 1px 0; border-bottom: 1px solid var(--surface-muted); }
+    .log-block > div:last-child { border-bottom: 0; }
+    .log-block .lg-warning { color: var(--warn-color); }
+    .log-block .lg-error { color: var(--error-color); font-weight: 500; }
+    .log-block .lg-time { color: var(--muted); }
+    .bar { display: flex; align-items: center; gap: 6px; }
+    .bar .grow { flex: 1 1 auto; min-width: 0; }
+
+    /* ---------- Splitter ---------- */
+    #splitter { flex: none; width: 7px; cursor: col-resize; position: relative; background: var(--background-color); outline: none; touch-action: none; }
+    #splitter::after { content: ""; position: absolute; left: 2px; top: 0; bottom: 0; width: 3px; background: var(--line); border-radius: 2px; transition: background-color .15s; }
+    #splitter:hover::after, #splitter:focus-visible::after, #splitter.drag::after { background: var(--hl-line); }
+
+    /* ---------- Panel phải (preview) ---------- */
+    #rightPanel { flex: 1 1 0; min-width: 0; position: relative; display: flex; flex-direction: column; background: var(--surface-muted); }
+    .pv-viewport { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; padding: 14px; box-sizing: border-box; }
+    #pdfCanvas { margin: auto; flex: none; background: #fff; border-radius: 2px; box-shadow: 0 4px 18px rgba(32, 33, 36, .16); display: none; }
+    .pv-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--muted); padding: 2rem; pointer-events: none; }
+    .pv-chip {
+      position: absolute; left: 14px; top: 12px; z-index: 10; max-width: calc(100% - 96px);
+      padding: 4px 12px; font-size: 12.5px; font-weight: 500; color: var(--ink);
+      background: rgba(255, 255, 255, .95); border: 1px solid var(--line); border-radius: 999px;
+      box-shadow: 0 2px 8px rgba(32, 33, 36, .08); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    .copy-badge {
-      position: absolute;
-      top: 8px;
-      right: 8px;
-      cursor: pointer;
-      font-size: 0.7rem;
-      background: #444;
-      color: #fff;
-      padding: 2px 6px;
-      border-radius: 4px;
-      z-index: 10;
+    .pv-tools {
+      position: absolute; right: 14px; top: 50%; transform: translateY(-50%); z-index: 10;
+      display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px;
+      background: rgba(255, 255, 255, .96); border: 1px solid var(--line); border-radius: 10px;
+      box-shadow: 0 4px 14px rgba(32, 33, 36, .12);
     }
-    .copy-badge:hover {
-      background: #666;
+    .pv-tools .btn { width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+    .pv-tools .btn.active { background-color: var(--hl); color: var(--primary-color); border-color: var(--hl-border); }
+    .pv-tools .pv-text { font-size: 11px; font-weight: 600; line-height: 1.1; color: var(--muted); padding: 2px 0; white-space: nowrap; min-width: 34px; text-align: center; }
+    .pv-tools .pv-sep { width: 22px; border-top: 1px solid var(--line); margin: 3px 0; }
+    .pv-quick {
+      position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 12;
+      width: min(640px, calc(100% - 130px)); display: flex; gap: 6px; align-items: center; padding: 7px 8px;
+      background: rgba(255, 255, 255, .97); border: 1px solid var(--line); border-radius: 10px;
+      box-shadow: 0 4px 16px rgba(32, 33, 36, .14);
+    }
+    .pv-quick .move-wrap { flex: 1 1 auto; min-width: 0; }
+
+    /* ---------- Toast (card viền trái 4px giống html-ocr) ---------- */
+    #toastHost { position: fixed; right: 16px; top: 14px; z-index: 2000; display: flex; flex-direction: column; gap: 8px; width: 360px; max-width: calc(100vw - 24px); pointer-events: none; }
+    #toastHost .toast {
+      pointer-events: auto; width: 100%; border-radius: 8px; border: 1px solid var(--line);
+      background-color: var(--card-bg); color: var(--ink); font-size: 13px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, .12);
+    }
+    #toastHost .toast-success { border-left: 4px solid var(--success-color); }
+    #toastHost .toast-info { border-left: 4px solid var(--primary-color); }
+    #toastHost .toast-warning { border-left: 4px solid var(--warn-color); }
+    #toastHost .toast-error { border-left: 4px solid var(--error-color); }
+    #toastHost .toast-body { padding: 10px 12px; }
+
+    /* ---------- Modals & Settings ---------- */
+    .modal-content { border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, .18); }
+    .modal-header, .modal-footer { border-color: var(--line); }
+    .nav-tabs { border-bottom-color: var(--line); }
+    .nav-tabs .nav-link { color: var(--muted); font-weight: 500; border-radius: 6px 6px 0 0; }
+    .nav-tabs .nav-link.active { color: var(--primary-color); font-weight: 600; border-color: var(--line) var(--line) #fff; }
+    .kv thead th { background-color: #f8f9fa; color: var(--muted); font-size: 12px; font-weight: 600; border-bottom-color: var(--line); }
+    .kv td { vertical-align: middle; border-color: var(--line-soft); }
+    .kv .invalid-feedback { display: block; color: var(--error-color); }
+
+    @media (max-width: 991.98px) {
+      html, body { overflow: auto; }
+      .app { flex-direction: column; height: auto; min-height: 100dvh; }
+      #leftPanel { width: 100% !important; min-width: 0; height: 70vh; border-right: 0; border-bottom: 1px solid var(--line); }
+      #splitter { display: none; }
+      #rightPanel { height: 80vh; flex: none; }
     }
   </style>
 </head>
 <body>
+  <div class="app">
 
-  <nav class="navbar navbar-expand-md bg-white border-bottom py-2 mb-3">
-    <div class="container-fluid px-4">
-      <span class="navbar-brand d-flex align-items-center gap-2 fw-bold text-dark fs-6">
+    <!-- ===================== PANEL TRÁI ===================== -->
+    <aside id="leftPanel">
+      <div class="left-head">
         <i class="bi bi-terminal-fill text-primary"></i>
-        <span>PDF Rename & Move CMD Generator</span>
-      </span>
-      <div class="ms-auto d-flex gap-2">
-        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#settingsModal">
+        <span class="title text-truncate">PDF Rename &amp; Move CMD Generator</span>
+        <span class="badge-version">v1.2</span>
+        <button type="button" id="btnSettings" class="btn btn-sm btn-outline-secondary ms-auto flex-none">
           <i class="bi bi-gear"></i> Cài đặt
         </button>
       </div>
-    </div>
-  </nav>
 
-  <main class="container-fluid px-4">
-    <div class="row g-3">
-      <!-- Left Column -->
-      <div class="col-12 col-lg-4 col-xl-3 d-flex flex-column gap-3">
-        
-        <div class="workspace-shell p-3 d-flex flex-column gap-3">
-          <!-- Source Path -->
-          <div>
-            <label class="wire-label">Source Path (Thư mục chứa file)</label>
-            <div class="input-group input-group-sm mb-2">
-              <select id="selFavPaths" class="form-select wire-input" style="max-width: 120px;" onchange="applyFavoritePath()">
-                <option value="">Yêu thích</option>
-              </select>
-              <input type="text" id="txtSourcePath" class="form-control wire-input" value="C:\\users\\Gz\\projects\\" />
-              <button class="btn btn-outline-secondary" id="btnBrowse"><i class="bi bi-folder"></i></button>
-            </div>
-            <input type="file" id="fallbackDirInput" webkitdirectory directory multiple class="d-none" />
-          </div>
-
-          <!-- File List -->
-          <div>
-            <div class="d-flex justify-content-between align-items-center mb-1">
-              <label class="wire-label mb-0">Danh sách file</label>
-              <span class="badge bg-secondary" id="fileCount">0</span>
-            </div>
-            <div id="lstFileList" class="list-group wire-listbox file-listbox mb-2"></div>
-            <button type="button" id="btnFilterPdf" class="btn btn-sm btn-outline-danger w-100 fw-bold py-1">
-              <i class="bi bi-filter"></i> Lọc PDF Only
+      <div class="left-scroll">
+        <!-- Source -->
+        <section>
+          <label class="wire-label" for="txtSourcePath">Source Path (Thư mục chứa file)</label>
+          <div class="input-group input-group-sm">
+            <select id="selFavPaths" class="form-select wire-input" style="max-width:112px" aria-label="Thư mục yêu thích">
+              <option value="">Yêu thích</option>
+            </select>
+            <input type="text" id="txtSourcePath" class="form-control wire-input" value="C:\users\Gz\projects" autocomplete="off" />
+            <button type="button" id="btnGrant" class="btn btn-outline-secondary" title="Cấp quyền truy cập / nạp lại thư mục Yêu thích đang chọn" aria-label="Cấp quyền truy cập thư mục yêu thích">
+              <i class="bi bi-shield-lock"></i>
+            </button>
+            <button type="button" id="btnBrowse" class="btn btn-outline-secondary" title="Chọn thư mục. Giữ Shift khi bấm: chọn kiểu cũ (dùng được cho Desktop, Documents mà Chrome chặn)" aria-label="Chọn thư mục">
+              <i class="bi bi-folder2-open"></i>
             </button>
           </div>
+          <div id="grantBar" class="alert alert-warning py-1 px-2 small mt-2 mb-0 d-none align-items-center gap-2" role="status">
+            <span id="grantMsg" class="me-auto"></span>
+            <button type="button" id="btnGrantBar" class="btn btn-sm btn-outline-secondary flex-none"><i class="bi bi-shield-lock"></i> Cấp quyền</button>
+          </div>
+          <input type="file" id="fallbackDirInput" webkitdirectory directory multiple class="d-none" />
+        </section>
 
-          <!-- Rename -->
-          <div>
-            <label class="wire-label">Đổi tên (Rename)</label>
-            <input type="text" id="txtRename" class="form-control wire-input mb-2" placeholder="Nhập tên mới..." />
-            <button type="button" id="btnGenRename" class="btn btn-sm btn-warning w-100 fw-bold">
-              <i class,="bi bi-pencil-square"></i> Sinh lệnh Rename
+        <!-- Danh sách file -->
+        <section class="sec-files">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <span class="wire-label mb-0" id="lblFiles">Danh sách file</span>
+            <span class="badge bg-secondary" id="fileCount">0</span>
+          </div>
+          <div id="lstFileList" class="file-list" tabindex="0" role="listbox" aria-labelledby="lblFiles"></div>
+          <button type="button" id="btnFilterPdf" class="btn btn-sm btn-outline-secondary w-100 mt-2" aria-pressed="false">
+            <i class="bi bi-filter"></i> Lọc PDF Only
+          </button>
+        </section>
+
+        <!-- Rename + Xóa -->
+        <section>
+          <label class="wire-label" for="txtRename">Đổi tên (Rename)</label>
+          <input type="text" id="txtRename" class="form-control form-control-sm wire-input" placeholder="Nhập tên mới..." autocomplete="off" />
+          <div class="d-flex gap-2 mt-2">
+            <button type="button" id="btnGenRename" class="btn btn-sm btn-primary flex-fill fw-bold">
+              <i class="bi bi-pencil-square"></i> Sinh lệnh Rename
+            </button>
+            <button type="button" id="btnDelete" class="btn btn-sm btn-outline-danger" title="Chuyển file vào thùng rác (phím Delete trong danh sách; bấm lần nữa để bỏ)">
+              <i class="bi bi-trash3"></i> Xóa
             </button>
           </div>
+        </section>
 
-          <!-- Move -->
-          <div>
-            <label class="wire-label">Di chuyển (Move)</label>
-            <div class="input-group input-group-sm mb-2">
-              <input type="text" id="txtMovePath" class="form-control wire-input" placeholder="Đường dẫn đích..." />
-              <button type="button" id="btnGenMove" class="btn btn-sm btn-primary fw-bold">
+        <!-- Move -->
+        <section>
+          <label class="wire-label" for="txtMovePath">Di chuyển (Move)</label>
+          <div class="move-wrap">
+            <div class="input-group input-group-sm">
+              <input type="text" id="txtMovePath" class="form-control wire-input" placeholder="Gõ để tìm thư mục hoặc nhập đường dẫn đích..." autocomplete="off" />
+              <button type="button" id="btnGenMove" class="btn btn-primary fw-bold">
                 <i class="bi bi-arrow-right-circle"></i> Sinh lệnh Move
               </button>
             </div>
-            <label class="wire-label">Gợi ý thư mục (Fuzzy match)</label>
-            <div id="lstRecommendPath" class="list-group wire-listbox recommend-listbox"></div>
+            <div id="movePopup" class="move-pop" role="listbox"></div>
           </div>
-        </div>
-
-        <!-- CMD Output Area -->
-        <div class="workspace-shell p-3">
-          <label class="wire-label text-primary">CMD Code Block (Copy to CMD)</label>
-          <div class="cmd-output" id="cmdOutput">
-            <span class="copy-badge" id="btnCopyCmd">Copy</span>
-            <div id="cmdContent" class="text-muted">Chưa có lệnh nào được sinh ra...</div>
-          </div>
-          <button type="button" id="btnClearCmd" class="btn btn-sm btn-link text-decoration-none text-muted mt-1" style="font-size: 0.7rem;">Xóa log</button>
-        </div>
+          <span class="wire-label mt-2">Gợi ý thư mục <span id="rootStatus" class="fw-normal text-muted"></span></span>
+          <div id="lstRoots" class="d-flex flex-wrap gap-1"></div>
+        </section>
       </div>
 
-      <!-- Right Column: PDF Preview -->
-      <div class="col-12 col-lg-8 col-xl-9">
-        <div class="d-flex justify-content-between align-items-center mb-2">
-          <div class="d-flex align-items-center gap-2">
-            <span class="wire-label mb-0">Preview:</span>
-            <span id="previewFileName" class="small fw-medium text-truncate">—</span>
-          </div>
-          <div class="btn-group btn-group-sm">
-            <button class="btn btn-outline-secondary" id="btnPrevPage"><i class="bi bi-chevron-left"></i></button>
-            <span class="btn btn-light border disabled px-3" id="pageIndicator">1 / 1</span>
-            <button class="btn btn-outline-secondary" id="btnNextPage"><i class="bi bi-chevron-right"></i></button>
-            <div class="vr mx-1"></div>
-            <button class="btn btn-outline-secondary" id="btnZoomOut"><i class="bi bi-zoom-out"></i></button>
-            <button class="btn btn-outline-secondary" id="btnZoomIn"><i class="bi bi-zoom-in"></i></button>
-          </div>
+      <!-- Khung CMD + Logs luôn hiển thị ở cuối panel trái -->
+      <div class="left-foot">
+        <div class="bar">
+          <span class="wire-label text-primary mb-0 grow">CMD <span class="badge bg-secondary" id="cmdCount">0</span></span>
+          <button type="button" id="btnCopyCmd" class="btn btn-sm btn-success" title="Copy tất cả lệnh"><i class="bi bi-clipboard"></i> Copy</button>
+          <button type="button" id="btnLaunchCmd" class="btn btn-sm btn-outline-secondary" title="Mở cửa sổ CMD tại Source Path (lệnh được copy sẵn, dán bằng chuột phải). Cần cài launcher."><i class="bi bi-terminal"></i> Mở CMD</button>
+          <button type="button" id="btnRunCmd" class="btn btn-sm btn-outline-secondary" title="Chạy các lệnh trong CMD sau khi bạn xác nhận Y/N. Cần cài launcher."><i class="bi bi-play-fill"></i> Chạy</button>
+          <button type="button" id="btnClearCmd" class="btn btn-sm btn-outline-danger" title="Xóa lệnh" aria-label="Xóa lệnh"><i class="bi bi-trash"></i></button>
         </div>
-        <div class="preview-frame">
-          <div class="preview-canvas-wrapper">
-            <canvas id="pdfCanvas"></canvas>
-          </div>
-        </div>
-      </div>
-    </div>
-  </main>
+        <div id="cmdOutput" class="cmd-block"><div id="cmdContent"></div></div>
 
-  <!-- Settings Modal -->
-  <div class="modal fade" id="settingsModal" tabindex="-1">
-    <div class="modal-dialog modal-lg">
+        <div class="bar mt-1">
+          <span class="wire-label mb-0 grow">Logs <span class="badge bg-secondary" id="logCount">0</span></span>
+          <button type="button" id="btnToggleLogs" class="btn btn-sm btn-outline-secondary" aria-pressed="true"><i class="bi bi-eye"></i> Logs</button>
+          <button type="button" id="btnCopyLogs" class="btn btn-sm btn-outline-secondary"><i class="bi bi-clipboard"></i> Copy logs</button>
+          <button type="button" id="btnClearLogs" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i> Xóa log</button>
+        </div>
+        <div id="logWrap"><div id="logBody" class="log-block" role="log" aria-live="off"></div></div>
+      </div>
+    </aside>
+
+    <div id="splitter" role="separator" aria-orientation="vertical" aria-label="Kéo để đổi kích thước panel" tabindex="0" title="Kéo để đổi kích thước (double-click: mặc định)"></div>
+
+    <!-- ===================== PANEL PHẢI: PREVIEW ===================== -->
+    <main id="rightPanel">
+      <div class="pv-chip" id="previewFileName">—</div>
+      <div class="pv-viewport" id="pvViewport"><canvas id="pdfCanvas"></canvas></div>
+      <div class="pv-empty" id="pvEmpty"><div><i class="bi bi-file-earmark-pdf fs-1 d-block mb-2"></i><span id="pvEmptyMsg">Chọn một file PDF để xem trước</span></div></div>
+
+      <div class="pv-tools" id="pvTools" role="toolbar" aria-label="Điều khiển PDF">
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnPrevPage" title="Trang trước" aria-label="Trang trước"><i class="bi bi-chevron-up"></i></button>
+        <div class="pv-text" id="pageIndicator">–</div>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnNextPage" title="Trang sau" aria-label="Trang sau"><i class="bi bi-chevron-down"></i></button>
+        <div class="pv-sep"></div>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnZoomIn" title="Phóng to" aria-label="Phóng to"><i class="bi bi-zoom-in"></i></button>
+        <div class="pv-text" id="zoomLabel">–</div>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnZoomOut" title="Thu nhỏ" aria-label="Thu nhỏ"><i class="bi bi-zoom-out"></i></button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnFit" title="Fit height" aria-label="Fit height"><i class="bi bi-arrows-vertical"></i></button>
+      </div>
+
+      <!-- Move / Xóa nhanh ngay trong màn hình preview -->
+      <div class="pv-quick" id="pvQuick">
+        <div class="move-wrap">
+          <input type="text" id="pvMovePath" class="form-control form-control-sm wire-input" placeholder="Move nhanh: gõ tên thư mục hoặc đường dẫn đích..." autocomplete="off" aria-label="Move nhanh" />
+          <div id="pvMovePopup" class="move-pop up" role="listbox"></div>
+        </div>
+        <button type="button" id="pvBtnMove" class="btn btn-sm btn-primary fw-bold flex-none"><i class="bi bi-arrow-right-circle"></i> Move</button>
+        <button type="button" id="pvBtnDelete" class="btn btn-sm btn-outline-danger flex-none" title="Chuyển file vào thùng rác" aria-label="Xóa vào thùng rác"><i class="bi bi-trash3"></i></button>
+      </div>
+    </main>
+  </div>
+
+  <!-- Toast -->
+  <div id="toastHost" aria-live="polite"></div>
+
+  <!-- Xác nhận xóa file (thay cho hộp thoại hệ thống) -->
+  <div class="modal fade" id="confirmDelModal" tabindex="-1" aria-labelledby="confirmDelTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
       <div class="modal-content">
         <div class="modal-header py-2">
-          <h6 class="modal-title fw-bold">Cài đặt Hệ thống</h6>
-          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          <h6 class="modal-title fw-bold" id="confirmDelTitle"><i class="bi bi-trash3 text-danger"></i> Xóa file vào thùng rác?</h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
         </div>
-        <div class="modal-body">
-          <div class="row">
-            <div class="col-md-6">
-              <label class="wire-label">Thư mục Gợi ý (Mỗi dòng 1 path)</label>
-              <textarea id="txtRecommendEditor" class="form-control wire-input font-monospace" rows="8" placeholder="C:\Docs\ Folder1"></textarea>
-            </div>
-            <div class="col-md-6">
-              <label class="wire-label">Đường dẫn Yêu thích (Name | Path)</label>
-              <textarea id="txtFavPathsEditor" class="form-//input wire-input font-monospace" rows="8" placeholder="Temp | C:\Temps"></textarea>
-            </div>
-          </div>
+        <div class="modal-body small">
+          <div class="fw-semibold text-break" id="confirmDelName"></div>
+          <div class="text-muted mt-2">Tool chỉ sinh lệnh xóa vào <b>thùng rác</b>; file chỉ bị xóa khi bạn chạy lệnh.</div>
+          <div class="text-danger mt-1" id="confirmDelNote"></div>
         </div>
         <div class="modal-footer py-2">
-          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Đóng</button>
-          <button type="button" id="btnSaveSettings" class="btn btn-sm btn-primary">Lưu thay đổi</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Hủy</button>
+          <button type="button" id="btnConfirmDel" class="btn btn-sm btn-danger"><i class="bi bi-trash3"></i> Xóa vào thùng rác</button>
         </div>
       </div>
     </div>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <!-- ===================== SETTINGS ===================== -->
+  <div class="modal fade" id="settingsModal" tabindex="-1" aria-labelledby="settingsTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header py-2">
+          <h6 class="modal-title fw-bold" id="settingsTitle">Cài đặt hệ thống</h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+        </div>
+        <div class="modal-body">
+          <ul class="nav nav-tabs mb-3" role="tablist">
+            <li class="nav-item" role="presentation"><button class="nav-link active" id="tabBtnFav" data-bs-toggle="tab" data-bs-target="#tabFav" type="button" role="tab">Thư mục yêu thích</button></li>
+            <li class="nav-item" role="presentation"><button class="nav-link" id="tabBtnRoots" data-bs-toggle="tab" data-bs-target="#tabRoots" type="button" role="tab">Thư mục gốc để Move</button></li>
+          </ul>
+          <div class="tab-content">
+            <div class="tab-pane fade show active" id="tabFav" role="tabpanel">
+              <p class="text-muted small mb-2">Chọn mục trong dropdown "Yêu thích" sẽ điền Source Path, xin quyền đọc và tự nạp danh sách file. <b>Đường dẫn</b> dùng để sinh lệnh CMD; <b>thư mục liên kết</b> cho trình duyệt quyền <u>chỉ đọc</u> để liệt kê file.</p>
+              <table class="table table-sm align-middle kv">
+                <thead><tr><th style="width:22%">Tên</th><th>Đường dẫn (dùng trong lệnh CMD)</th><th style="width:34%">Thư mục liên kết</th><th style="width:44px"></th></tr></thead>
+                <tbody id="kv-fav"></tbody>
+              </table>
+              <button type="button" class="btn btn-sm btn-outline-secondary" id="btnAddFav"><i class="bi bi-plus-lg"></i> Thêm dòng</button>
+            </div>
+            <div class="tab-pane fade" id="tabRoots" role="tabpanel">
+              <p class="text-muted small mb-2">Các thư mục gốc hiện ở mục "Gợi ý thư mục" (ví dụ Công văn, HS XLN, BC). Chọn một thư mục gốc, app sẽ nạp thư mục con và gợi ý fuzzy ngay trong ô Move.</p>
+              <table class="table table-sm align-middle kv">
+                <thead><tr><th style="width:22%">Tên</th><th>Đường dẫn gốc (dùng trong lệnh CMD)</th><th style="width:34%">Thư mục liên kết</th><th style="width:44px"></th></tr></thead>
+                <tbody id="kv-roots"></tbody>
+              </table>
+              <button type="button" class="btn btn-sm btn-outline-secondary" id="btnAddRoot"><i class="bi bi-plus-lg"></i> Thêm dòng</button>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer py-2 justify-content-between">
+          <button type="button" id="btnResetSettings" class="btn btn-sm btn-outline-secondary">Khôi phục mặc định (tab này)</button>
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Hủy</button>
+            <button type="button" id="btnSaveSettings" class="btn btn-sm btn-primary">Lưu thay đổi</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/bootstrap/bootstrap.bundle.min.js"></script>
   <script>
-    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-
-    const state = {
-      sourcePath: 'C:\\users\\Gz\\projects\\',
-      recommendPaths: [],
-      favPaths: [],
-      files: [],
-      filteredFiles: [],
-      isFiltered: false,
-      selectedFileIdx: -1,
-      pdfDoc: null,
-      pageNum: 1,
-      scale: 1.2,
-      pageRendering: false,
-      pageNumPending: null
-    };
-
-    function loadSettings() {
-      const savedRec = localStorage.getItem('pdf_rename_recommend_paths');
-      state.recommendPaths = savedRec ? JSON.parse(savedRec) : ['Document', 'Cong van', 'Ho so', 'Phu luc'];
-      document.getElementById('txtRecommendEditor').value = state.recommendPaths.join('\n');
-
-      const savedFav = localStorage.getItem('pdf_rename_fav_paths');
-      state.favPaths = savedFav ? JSON.parse(savedFav) : [{name: 'Temp', path: 'C:\\Temps'}];
-      document.getElementById('txtFavPathsEditor').value = state.favPaths.map(f => `${f.name} | ${f.path}`).join('\n');
-      
-      renderRecommendList();
-      renderFavDropdown();
+  'use strict';
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'assets/pdfjs/pdf.worker.min.js';
+  // Worker THẬT khi mở bằng file:// (Chrome chặn new Worker('file://...') nên pdf.js sẽ chạy "worker giả" trên main thread và làm UI đứng).
+  try {
+    if (window.PDF_WORKER_SRC) {
+      const blob = new Blob([window.PDF_WORKER_SRC], { type: 'text/javascript' });
+      pdfjsLib.GlobalWorkerOptions.workerPort = new Worker(URL.createObjectURL(blob));
     }
+  } catch (e) { console.warn('Không tạo được worker từ Blob, dùng workerSrc', e); }
 
-    function saveSettings() {
-      const recVal = document.getElementById('txtRecommendEditor').value;
-      state.recommendPaths = recVal.split('\n').map(s => s.trim()).filter(Boolean);
-      localStorage.setItem('pdf_rename_recommend_paths', JSON.stringify(state.recommendPaths));
+  const $ = (id) => document.getElementById(id);
 
-      const favVal = document.getElementById('txtFavPathsEditor').value;
-      state.favPaths = favVal.split('\n').map(line => {
-        const parts = line.split('|');
-        return parts.length === 2 ? { name: parts[0].trim(), path: parts[1].trim() } : null;
-      }).filter(Boolean);
-      localStorage.setItem('pdf_rename_fav_paths', JSON.stringify(state.favPaths));
+  /* ====================================================================
+   *  HẰNG SỐ & TRẠNG THÁI
+   * ==================================================================== */
+  const K = {
+    FAV: 'pdf_rename_fav_paths',
+    ROOTS: 'pdf_rename_move_roots',
+    OLD_REC: 'pdf_rename_recommend_paths',
+    LAYOUT: 'pdf_rename_layout'
+  };
+  const DEFAULT_LEFT = 440;
 
-      renderRecommendList();
-      renderFavDropdown();
-      bootstrap.Modal.getInstance(document.getElementById('settingsModal')).hide();
+  const S = {
+    favs: [], roots: [], favCurrent: null,
+    handles: new Map(),            // id -> FileSystemDirectoryHandle
+    files: [], onlyPdf: false, sel: null,
+    ops: new Map(), seq: 0,        // lệnh đã sinh (rename/move/xóa) theo từng file
+    activeRoot: null, subs: [], rootSeq: 0,
+    pdf: null, pvFile: null, page: 1, zoomMode: 'fit', scale: 1,
+    renderSeq: 0, renderTask: null, loadSeq: 0, docSeq: 0,
+    logs: [], layout: { leftW: DEFAULT_LEFT, logsOpen: true }
+  };
+
+  /* ====================================================================
+   *  TIỆN ÍCH
+   * ==================================================================== */
+  const uid = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'id' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const readJSON = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+  const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { log('Không ghi được localStorage: ' + e.message, 'warning'); } };
+  const splitName = (n) => { const i = n.lastIndexOf('.'); return i <= 0 ? { base: n, ext: '' } : { base: n.slice(0, i), ext: n.slice(i) }; };
+  const isPdf = (n) => /\.pdf$/i.test(n);
+  const cleanSrc = () => $('txtSourcePath').value.trim().replace(/[\\/]+$/, '');
+  const lastSeg = (p) => p.split(/[\\/]/).filter(Boolean).pop() || '';
+  const PATH_RE = /^([A-Za-z]:\\|\\\\[^\\]+\\[^\\]+)/;
+  const idleWait = (ms) => new Promise(r => (window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: ms || 300 }) : setTimeout(r, 50)));
+
+  /* ====================================================================
+   *  TOAST (FR-073) — không cướp focus
+   * ==================================================================== */
+  function toast(msg, type) {
+    type = type || 'info';
+    const cls = { success: 'toast-success', info: 'toast-info', warning: 'toast-warning', error: 'toast-error' }[type] || 'toast-info';
+    const host = $('toastHost');
+    const el = document.createElement('div');
+    el.className = 'toast show align-items-center ' + cls;
+    el.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    const row = document.createElement('div'); row.className = 'd-flex';
+    const body = document.createElement('div'); body.className = 'toast-body'; body.textContent = msg;
+    const x = document.createElement('button');
+    x.type = 'button'; x.tabIndex = -1; x.setAttribute('aria-label', 'Đóng');
+    x.className = 'btn-close me-2 m-auto';
+    x.onclick = () => el.remove();
+    row.appendChild(body); row.appendChild(x); el.appendChild(row);
+    host.appendChild(el);
+    while (host.children.length > 4) host.firstChild.remove();
+    setTimeout(() => el.remove(), type === 'error' ? 5000 : 3000);
+  }
+
+  /* ====================================================================
+   *  LOGS (FR-045, 046)
+   * ==================================================================== */
+  function log(msg, level) {
+    S.logs.push({ t: new Date(), level: level || 'info', msg: String(msg) });
+    if (S.logs.length > 500) S.logs.shift();
+    renderLogs();
+  }
+  function renderLogs() {
+    const b = $('logBody'); b.textContent = '';
+    for (const l of S.logs) {
+      const d = document.createElement('div');
+      const t = document.createElement('span'); t.className = 'lg-time'; t.textContent = '[' + l.t.toTimeString().slice(0, 8) + '] ';
+      const m = document.createElement('span'); if (l.level !== 'info') m.className = 'lg-' + l.level; m.textContent = l.msg;
+      d.appendChild(t); d.appendChild(m); b.appendChild(d);
     }
+    b.scrollTop = b.scrollHeight;
+    $('logCount').textContent = S.logs.length;
+  }
+  const logsAsText = () => S.logs.map(l => '[' + l.t.toTimeString().slice(0, 8) + '] ' + (l.level === 'info' ? '' : l.level.toUpperCase() + ': ') + l.msg).join('\n');
 
-    function renderFavDropdown() {
-      const sel = document.getElementById('selFavPaths');
-      sel.innerHTML = '<option value="">Yêu thích</option>';
-      state.favPaths.forEach((f, i) => {
-        const opt = document.createElement('option');
-        opt.value = f.path;
-        opt.textContent = f.name;
-        sel.appendChild(opt);
-      });
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; }
+    catch (e) {
+      const prev = document.activeElement;
+      const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
+      document.body.appendChild(ta); ta.select();
+      let ok = false; try { ok = document.execCommand('copy'); } catch (e2) { }
+      ta.remove(); if (prev && prev.focus) prev.focus();
+      return ok;
     }
+  }
 
-    function applyFavoritePath() {
-      const path = document.getElementById('selFavPaths').value;
-      if (path) {
-        document.getElementById('txtSourcePath').value = path;
-      }
+  /* ====================================================================
+   *  LAYOUT: panel + splitter (FR-070..072)
+   * ==================================================================== */
+  const clampLeft = (w) => Math.max(320, Math.min(w, Math.floor(window.innerWidth * 0.6)));
+  function applyLayout() {
+    document.documentElement.style.setProperty('--left-w', clampLeft(S.layout.leftW) + 'px');
+    $('logWrap').classList.toggle('d-none', !S.layout.logsOpen);
+    const b = $('btnToggleLogs');
+    b.setAttribute('aria-pressed', String(S.layout.logsOpen));
+    b.classList.toggle('btn-secondary', S.layout.logsOpen);
+    b.classList.toggle('btn-outline-secondary', !S.layout.logsOpen);
+    b.firstElementChild.className = 'bi ' + (S.layout.logsOpen ? 'bi-eye' : 'bi-eye-slash');
+  }
+  const saveLayout = () => writeJSON(K.LAYOUT, S.layout);
+  function loadLayout() {
+    const j = readJSON(K.LAYOUT, null);
+    if (j && typeof j === 'object') {
+      if (Number.isFinite(j.leftW)) S.layout.leftW = j.leftW;
+      if (typeof j.logsOpen === 'boolean') S.layout.logsOpen = j.logsOpen;
     }
+    applyLayout();
+  }
+  function setLeft(w) { S.layout.leftW = clampLeft(w); applyLayout(); }
 
-    function splitFileName(name) {
-      const lastDot = name.lastIndexOf('.');
-      return lastDot === -1 ? { base: name, ext: '' } : { base: name.substring(0, lastDot), ext: name.substring(lastDot) };
-    }
-
-    function appendCmd(text) {
-      const content = document.getElementById('cmdContent');
-      if (content.textContent.includes('Chưa có lệnh')) content.innerHTML = '';
-      const line = document.createElement('div');
-      line.className = 'mb-1';
-      line.textContent = text;
-      content.appendChild(line);
-      document.getElementById('cmdOutput').scrollTop = document.getElementById('cmdOutput').scrollHeight;
-    }
-
-    function handleRenameInput() {
-      const newName = document.getElementById('txtRename').value.toLowerCase();
-      const items = document.querySelectorAll('#lstRecommendPath .list-group-item');
-      items.forEach(item => {
-        const folderName = item.textContent.toLowerCase();
-        if (newName && folderName.includes(newName)) item.classList.add('fuzzy-match');
-        else item.classList.remove('fuzzy-match');
-      });
-    }
-
-    function generateRenameCmd() {
-      const currentList = state.isFiltered ? state.filteredFiles : state.files;
-      if (state.selectedFileIdx === -1 || !currentList[state.selectedFileIdx]) return alert('Hãy chọn một file!');
-      const file = currentList[state.selectedFileIdx];
-      const newBase = document.getElementById('txtRename').value.trim();
-      if (!newBase) return alert('Nhập tên mới!');
-      const { ext } = splitFileName(file.name);
-      const newFullName = newBase + ext;
-      const source = document.getElementById('txtSourcePath').value;
-      appendCmd(`ren "${source}\\${file.name}" "${newFullName}"`);
-    }
-
-    function generateMoveCmd() {
-      const currentList = state.isFiltered ? state.filteredFiles : state.files;
-      if (state.selectedFileIdx === -1 || !currentList[state.selectedFileIdx]) return alert('Hãy chọn một file!');
-      const file = currentList[state.selectedFileIdx];
-      const destPath = document.getElementById('txtMovePath').value.trim();
-      if (!destPath) return alert('Nhập đường dẫn đích!');
-      const source = document.getElementById('txtSourcePath').value;
-      const newBase = document.getElementById('txtRename').value.trim();
-      const { ext } = splitFileName(file.name);
-      const finalName = newBase ? (newBase + ext) : file.name;
-      const cleanDest = destPath.replace(/[\\/]+$/, '');
-      appendCmd(`move "${source}\\${file.name}" "${cleanDest}\\${finalName}"`);
-    }
-
-    async function renderPdfPage(num) {
-      if (!state.pdfDoc) return;
-      state.pageRendering = true;
-      const page = await state.pdfDoc.getPage(num);
-      const canvas = document.getElementById('pdfCanvas');
-      const ctx = canvas.getContext('2d');
-      const viewport = page.getViewport({ scale: state.scale });
-      canvas.height = viewport.height;
-      canvas.width = viewport.width;
-      await page.render({ canvasContext: ctx, viewport: viewport }).promise;
-      state.pageRendering = false;
-      document.getElementById('pageIndicator').textContent = `${num} / ${state.pdfDoc.numPages}`;
-    }
-
-    async function selectFile(idx) {
-      state.selectedFileIdx = idx;
-      const currentList = state.isFiltered ? state.filteredFiles : state.files;
-      const file = currentList[idx];
-      document.getElementById('previewFileName').textContent = file.name;
-      document.getElementById('txtRename').value = splitFileName(file.name).base;
-      renderFileList();
-      if (file.fileObj) {
-        const arrayBuffer = await file.fileObj.arrayBuffer();
-        state.pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-        state.pageNum = 1;
-        renderPdfPage(state.pageNum);
-      }
-    }
-
-    function renderFileList() {
-      const list = document.getElementById('lstFileList');
-      list.innerHTML = '';
-      const currentList = state.isFiltered ? state.filteredFiles : state.files;
-      currentList.forEach((f, i) => {
-        const item = document.createElement('button');
-        item.className = `list-group-item list-group-item-action ${i === state.selectedFileIdx ? 'active' : ''}`;
-        item.textContent = f.name;
-        item.onclick = () => selectFile(i);
-        list.appendChild(item);
-      });
-      document.getElementById('fileCount').textContent = currentList.length;
-    }
-
-    function renderRecommendList() {
-      const list = document.getElementById('lstRecommendPath');
-      list.innerHTML = '';
-      state.recommendPaths.forEach(path => {
-        const item = document.createElement('button');
-        item.className = 'list-group-item list-group-item-action';
-        item.textContent = path;
-        item.onclick = () => { document.getElementById('txtMovePath').value = path; };
-        list.appendChild(item);
-      });
-    }
-
-    document.getElementById('btnBrowse').onclick = () => document.getElementById('fallbackDirInput').click();
-    document.getElementById('fallbackDirInput').onchange = async (e) => {
-      const files = Array.from(e.target.files);
-      state.files = files.map(f => ({ name: f.name, fileObj: f }));
-      state.files.sort((a,b) => a.name.localeCompare(b.name));
-      state.filteredFiles = state.files.filter(f => f.name.toLowerCase().endsWith('.pdf'));
-      state.isFiltered = false;
-      state.selectedFileIdx = -1;
-      renderFileList();
-      if (state.files.length > 0) selectFile(0);
-    };
-    document.getElementById('btnFilterPdf').onclick = () => {
-      state.isFiltered = !state.isFiltered;
-      state.selectedFileIdx = -1;
-      renderFileList();
-    };
-    document.getElementById('btnGenRename').onclick = generateRenameCmd;
-    document.getElementById('btnGenMove').onclick = generateMoveCmd;
-    document.getElementById('txtRename').oninput = handleRenameInput;
-    document.getElementById('btnSaveSettings').onclick = saveSettings;
-    document.getElementById('btnClearCmd').onclick = () => {
-      document.getElementById('cmdContent').innerHTML = '<div class="text-muted">Chưa có lệnh nào được sinh ra...</div>';
-    };
-    document.getElementById('btnCopyCmd').onclick = () => {
-      const text = document.getElementById('cmdContent').innerText;
-      navigator.clipboard.writeText(text).then(() => alert('Đã copy mã CMD!'));
-    };
-    document.getElementById('btnPrevPage').onclick = () => { if(state.pageNum > 1) renderPdfPage(--state.pageNum); };
-    document.getElementById('btnNextPage').onclick = () => { if(state.pdfDoc && state.pageNum < state.pdfDoc.numPages) renderPdfPage(++state.pageNum); };
-    document.getElementById('btnZoomIn').onclick = () => { state.scale += 0.2; renderPdfPage(state.pageNum); };
-    document.getElementById('btnZoomOut').onclick = () => { state.scale -= 0.2; renderPdfPage(state.pageNum); };
-
-    // ENTER KEY SUPPORT
-    document.getElementById('txtRename').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
+  (function initSplitter() {
+    const sp = $('splitter');
+    sp.addEventListener('pointerdown', (e) => { sp.setPointerCapture(e.pointerId); sp.classList.add('drag'); document.body.classList.add('resizing'); });
+    sp.addEventListener('pointermove', (e) => { if (sp.hasPointerCapture(e.pointerId)) setLeft(e.clientX); });
+    const end = (e) => { if (sp.hasPointerCapture(e.pointerId)) sp.releasePointerCapture(e.pointerId); sp.classList.remove('drag'); document.body.classList.remove('resizing'); saveLayout(); };
+    sp.addEventListener('pointerup', end); sp.addEventListener('pointercancel', end);
+    sp.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault();
-        generateRenameCmd();
+        setLeft($('leftPanel').getBoundingClientRect().width + (e.key === 'ArrowRight' ? 16 : -16)); saveLayout();
       }
     });
-    document.getElementById('txtMovePath').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
+    sp.addEventListener('dblclick', () => { setLeft(DEFAULT_LEFT); saveLayout(); });
+    window.addEventListener('resize', applyLayout);
+  })();
+
+  /* ====================================================================
+   *  FUZZY MATCH TIẾNG VIỆT (mục 5 SPEC)
+   * ==================================================================== */
+  // <fuzzy>
+  // Ký tự ẩn (zero-width, soft hyphen, BOM...) bị XÓA (không đổi thành khoảng trắng) để "lavi<ZWSP>food" vẫn là một từ.
+  const HIDDEN = /[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u00ad]/g;
+  // Từ chỉ loại hình doanh nghiệp: bỏ khỏi chuỗi so khớp (còn phần tên riêng như "lavifood").
+  const BIZ = [/\bcong ty\b/g, /\bco phan\b/g, /\btrach nhiem huu han\b/g, /\bmot thanh vien\b/g, /\bthuong mai\b/g,
+    /\bdich vu\b/g, /\bsan xuat\b/g, /\bxuat nhap khau\b/g, /\btap doan\b/g, /\bho kinh doanh\b/g, /\bchi nhanh\b/g,
+    /\b(?:cty|tcty|tnhh|mtv|jsc|cp|dntn|ltd|corp|corporation|company|hkd|tmdv|tm|dv|sx|xnk)\b/g];
+  // NFKD + bỏ dấu + đ→d + chữ thường (hai chiều có dấu ↔ không dấu)
+  const strip = (s) => String(s).replace(HIDDEN, '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase();
+  const norm = (s) => strip(s).replace(/[^a-z0-9]+/g, ' ').trim();
+  const tokenize = (s) => norm(s).split(' ').filter(Boolean);
+  function coreTokens(s) {
+    let n = ' ' + norm(s) + ' ';
+    for (const re of BIZ) n = n.replace(re, ' ');
+    const t = n.split(' ').filter(Boolean);
+    return t.length ? t : tokenize(s);          // nếu bỏ hết thì giữ nguyên
+  }
+  const mkTokens = (s) => ({ full: tokenize(s), core: coreTokens(s) });
+
+  // Chuỗi tìm từ tên file: "đoạn đầu" (trước ' - ') và "toàn bộ tên".
+  function queryViews(raw) {
+    const seg = raw.split(/\s+[-–—]\s*|\s*[-–—]\s+|[|()\[\]]/)[0];
+    const a = mkTokens(seg), b = mkTokens(raw);
+    const out = [];
+    if (a.full.length) out.push({ ...a, w: 1 });
+    if (b.full.length && b.full.join(' ') !== a.full.join(' ')) out.push({ ...b, w: 0.9 });
+    return out;
+  }
+
+  // q: token chuỗi tìm, f: token tên thư mục. 0 nếu không đạt ngưỡng.
+  function scoreView(q, f, minPrefix) {
+    if (!q.length || !f.length) return 0;
+    const credit = new Array(f.length).fill(0);
+    const wq = new Array(q.length).fill(0);
+    const usedF = new Set(), usedQ = new Set();
+    const pairs = [];
+    for (let i = 0; i < f.length; i++) {
+      for (let j = 0; j < q.length; j++) {
+        const a = f[i], b = q[j]; let w = 0;
+        if (a === b) w = 1;                                                                  // R1: trùng token
+        else if (b.length >= minPrefix && b.length < a.length && a.startsWith(b)) w = 0.8;   // R2: tiền tố
+        else if (a.length >= 3 && a.length < b.length && b.startsWith(a)) w = 0.8;
+        if (w) pairs.push([w, i, j]);
+      }
+    }
+    pairs.sort((x, y) => y[0] - x[0]);
+    for (const [w, i, j] of pairs) {
+      if (usedF.has(i) || usedQ.has(j)) continue;
+      credit[i] = w; wq[j] = w; usedF.add(i); usedQ.add(j);
+    }
+    // R3: viết tắt (các chữ cái khớp tuần tự với chữ cái đầu của token thư mục)
+    for (let j = 0; j < q.length; j++) {
+      if (usedQ.has(j)) continue;
+      const t = q[j];
+      if (t.length < 2 || t.length > 8 || !/^[a-z]+$/.test(t)) continue;
+      let pos = 0; const hit = [];
+      for (const ch of t) {
+        for (let i = pos; i < f.length; i++) {
+          if (!usedF.has(i) && f[i][0] === ch) { hit.push(i); pos = i + 1; break; }
+        }
+      }
+      if (hit.length >= 2 && hit.length / t.length >= 2 / 3) {
+        for (const i of hit) { credit[i] = 0.6; usedF.add(i); }
+        wq[j] = 0.6; usedQ.add(j);
+      }
+    }
+    const credited = credit.filter(x => x > 0).length;
+    const passF = credited / f.length >= 0.5 && credited >= Math.min(2, f.length);
+    const passQ = usedQ.size >= 1 && usedQ.size / q.length >= 0.6;
+    if (!passF && !passQ) return 0;
+    const sf = credit.reduce((a, b) => a + b, 0) / f.length;
+    const sq = wq.reduce((a, b) => a + b, 0) / q.length;
+    return 0.5 * sf + 0.5 * sq;
+  }
+  // R4: ghép liền (khác ranh giới từ: "la vi food" ↔ "lavifood"; tiền tố/hậu tố/chứa nhau)
+  function joinedScore(q, f, minJoin) {
+    const a = q.join(''), b = f.join('');
+    if (a.length < minJoin || b.length < minJoin) return 0;
+    if (a === b) return 1;
+    const sh = a.length <= b.length ? a : b, lo = a.length <= b.length ? b : a;
+    return lo.includes(sh) ? 0.55 + 0.35 * (sh.length / lo.length) : 0;
+  }
+  function scoreFolder(views, F, minPrefix, minJoin) {
+    let best = 0;
+    for (const v of views) {
+      const s = Math.max(scoreView(v.core, F.core, minPrefix), joinedScore(v.core, F.core, minJoin)) * v.w;
+      if (s > best) best = s;
+    }
+    return best;
+  }
+  // </fuzzy>
+
+  const makeSub = (name) => ({ name, ...mkTokens(name) });
+  function rankSubs(query, typing) {
+    const views = typing ? [{ ...mkTokens(query), w: 1 }] : queryViews(query);
+    const minPrefix = typing ? 1 : 3, minJoin = typing ? 3 : 4;
+    const out = [];
+    for (const s of S.subs) { const sc = scoreFolder(views, s, minPrefix, minJoin); if (sc > 0) out.push({ s, sc }); }
+    out.sort((a, b) => b.sc - a.sc || a.s.name.length - b.s.name.length || a.s.name.localeCompare(b.s.name));
+    return out.slice(0, 8);
+  }
+
+  /* ====================================================================
+   *  INDEXEDDB + QUYỀN TRUY CẬP THƯ MỤC (chỉ đọc)
+   * ==================================================================== */
+  const IDB = {
+    db: null,
+    open() {
+      return new Promise((res, rej) => {
+        const r = indexedDB.open('pdf_rename_handles', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('handles');
+        r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+      });
+    },
+    async conn() { return this.db || (this.db = await this.open()); },
+    async put(k, v) { const db = await this.conn(); return new Promise((res, rej) => { const t = db.transaction('handles', 'readwrite'); t.objectStore('handles').put(v, k); t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error); }); },
+    async del(k) { const db = await this.conn(); return new Promise((res, rej) => { const t = db.transaction('handles', 'readwrite'); t.objectStore('handles').delete(k); t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error); }); },
+    async all() {
+      const db = await this.conn();
+      return new Promise((res, rej) => {
+        const out = new Map(); const c = db.transaction('handles').objectStore('handles').openCursor();
+        c.onsuccess = () => { const cur = c.result; if (cur) { out.set(cur.key, cur.value); cur.continue(); } else res(out); };
+        c.onerror = () => rej(c.error);
+      });
+    }
+  };
+
+  async function saveHandle(id, h) {
+    S.handles.set(id, h);
+    try { await IDB.put(id, h); } catch (e) { log('Không lưu được liên kết thư mục (IndexedDB): ' + e.message, 'warning'); }
+  }
+  const permState = async (h) => { try { return await h.queryPermission({ mode: 'read' }); } catch (e) { return 'denied'; } };
+  // Gọi requestPermission NGAY (đồng bộ trong cử chỉ người dùng) để Chrome hiện hộp xin quyền; đã cấp thì trả về 'granted' luôn, không hỏi lại.
+  async function ensureRead(h) {
+    try { return (await h.requestPermission({ mode: 'read' })) === 'granted'; }
+    catch (e) { return (await permState(h)) === 'granted'; }
+  }
+  async function pickDir() {
+    if (!window.showDirectoryPicker) { toast('Trình duyệt không hỗ trợ chọn thư mục tự động. Hãy dùng Chrome hoặc Edge.', 'error'); return null; }
+    try { return await window.showDirectoryPicker({ id: 'pdfrename', mode: 'read' }); }
+    catch (e) { if (e && e.name !== 'AbortError') { toast('Không mở được hộp chọn thư mục: ' + e.message, 'error'); log('Lỗi chọn thư mục: ' + e.message, 'error'); } return null; }
+  }
+  // Thư mục gốc: có handle thì xin quyền (không mở hộp chọn nếu bị từ chối); chưa có handle thì mở hộp chọn để liên kết.
+  async function resolveHandle(item) {
+    const h = S.handles.get(item.id);
+    if (h) {
+      if (await ensureRead(h)) return h;
+      toast('Chưa được cấp quyền đọc "' + item.name + '". Bấm lại để cấp quyền.', 'warning');
+      log('Bị từ chối quyền đọc: "' + item.name + '"', 'warning');
+      return null;
+    }
+    toast('"' + item.name + '" chưa liên kết thư mục. Hãy chọn thư mục để liên kết (chỉ đọc).', 'warning');
+    log('Chưa liên kết thư mục cho "' + item.name + '"', 'warning');
+    const nh = await pickDir();
+    if (nh) await saveHandle(item.id, nh);
+    return nh;
+  }
+
+  /* ====================================================================
+   *  SETTINGS: nạp / migrate (FR-055)
+   * ==================================================================== */
+  function loadSettings() {
+    let changed = false;
+    let favs = readJSON(K.FAV, null);
+    if (!Array.isArray(favs)) { favs = [{ name: 'Temp', path: 'C:\\Temps' }]; changed = true; }
+    S.favs = favs.filter(x => x && typeof x === 'object').map(x => {
+      if (!x.id) changed = true;
+      return { id: x.id || uid(), name: String(x.name || ''), path: String(x.path || '') };
+    });
+    let roots = readJSON(K.ROOTS, null);
+    if (!Array.isArray(roots)) {
+      const old = readJSON(K.OLD_REC, null);
+      roots = Array.isArray(old) ? old.filter(s => typeof s === 'string' && s.trim()).map(s => ({ name: s.trim(), path: '' })) : [];
+      changed = true;
+    }
+    S.roots = roots.filter(x => x && typeof x === 'object').map(x => {
+      if (!x.id) changed = true;
+      return { id: x.id || uid(), name: String(x.name || ''), path: String(x.path || '') };
+    });
+    if (changed) { writeJSON(K.FAV, S.favs); writeJSON(K.ROOTS, S.roots); }
+  }
+
+  function renderFav() {
+    const sel = $('selFavPaths'); sel.textContent = '';
+    sel.add(new Option('Yêu thích', ''));
+    S.favs.forEach(f => sel.add(new Option(f.name, f.id)));
+    sel.value = S.favs.some(f => f.id === S.favCurrent) ? S.favCurrent : '';
+  }
+  function renderRoots() {
+    const box = $('lstRoots'); box.textContent = '';
+    if (!S.roots.length) {
+      const m = document.createElement('span'); m.className = 'text-muted small'; m.textContent = 'Chưa có thư mục gốc. Thêm trong Cài đặt → Thư mục gốc để Move.'; box.appendChild(m); return;
+    }
+    for (const r of S.roots) {
+      const b = document.createElement('button'); b.type = 'button';
+      const on = S.activeRoot && S.activeRoot.id === r.id;
+      b.className = 'btn btn-sm ' + (on ? 'btn-secondary' : 'btn-outline-secondary');
+      b.setAttribute('aria-pressed', String(!!on));
+      b.textContent = r.name; b.title = r.path || '(chưa có đường dẫn)';
+      b.onclick = () => toggleRoot(r);
+      box.appendChild(b);
+    }
+  }
+  const setRootStatus = (t) => { $('rootStatus').textContent = t ? '· ' + t : ''; };
+
+  /* ====================================================================
+   *  NẠP FILE (FR-002..006)
+   * ==================================================================== */
+  const visibleFiles = () => S.onlyPdf ? S.files.filter(f => isPdf(f.name)) : S.files;
+
+  function setFiles(arr, label) {
+    arr.sort((a, b) => a.name.localeCompare(b.name));
+    resetPvCache();
+    S.files = arr; S.onlyPdf = false; S.sel = null;
+    updateFilterBtn(); renderFileList();
+    log('Đã nạp ' + arr.length + ' file từ "' + label + '"');
+    const vis = visibleFiles();
+    const first = vis.find(f => isPdf(f.name)) || vis[0];     // tự load file đầu tiên (ưu tiên PDF)
+    if (first) selectFile(first); else { clearPdf('Thư mục không có file'); $('previewFileName').textContent = '—'; }
+    $('lstFileList').focus();                                  // sẵn sàng thao tác bàn phím
+  }
+  async function loadFromHandle(h, label) {
+    try {
+      const arr = [];
+      for await (const [name, eh] of h.entries()) if (eh.kind === 'file') arr.push({ name, getFile: () => eh.getFile() });
+      setFiles(arr, label || h.name);
+    } catch (e) { toast('Không đọc được thư mục: ' + e.message, 'error'); log('Lỗi đọc thư mục: ' + e.message, 'error'); }
+  }
+
+  function showGrantBar(msg) { $('grantMsg').textContent = msg; $('grantBar').classList.remove('d-none'); $('grantBar').classList.add('d-flex'); }
+  function hideGrantBar() { $('grantBar').classList.add('d-none'); $('grantBar').classList.remove('d-flex'); }
+
+  // Mở thư mục yêu thích: xin quyền (gọi requestPermission ngay trong cử chỉ người dùng) rồi nạp file.
+  async function openFav(fav) {
+    let h = S.handles.get(fav.id);
+    if (h) {
+      if (!(await ensureRead(h))) {
+        showGrantBar('Chưa cấp quyền đọc "' + fav.name + '". Bấm "Cấp quyền" để hiện hộp xin quyền.');
+        toast('Chưa cấp quyền đọc "' + fav.name + '". Bấm nút Cấp quyền.', 'warning');
+        log('Chưa cấp quyền đọc: "' + fav.name + '"', 'warning'); return;
+      }
+    } else {
+      toast('"' + fav.name + '" chưa liên kết thư mục. Hãy chọn thư mục để liên kết (chỉ đọc).', 'warning');
+      log('Chưa liên kết thư mục cho "' + fav.name + '"', 'warning');
+      h = await pickDir();
+      if (!h) { showGrantBar('"' + fav.name + '" chưa liên kết thư mục. Bấm "Cấp quyền" để chọn thư mục.'); return; }
+      await saveHandle(fav.id, h);
+    }
+    hideGrantBar();
+    await loadFromHandle(h, fav.name);
+  }
+  async function onFavChange() {
+    const id = $('selFavPaths').value; S.favCurrent = id || null;
+    if (!id) { hideGrantBar(); return; }
+    const fav = S.favs.find(f => f.id === id); if (!fav) return;
+    $('txtSourcePath').value = fav.path; refreshAllLabels();
+    await openFav(fav);
+  }
+  async function grantCurrent() {
+    const fav = S.favs.find(f => f.id === S.favCurrent);
+    if (!fav) { toast('Hãy chọn một mục trong "Yêu thích" trước.', 'warning'); return; }
+    await openFav(fav);
+  }
+
+  // Giữ Shift khi bấm 📁 (hoặc trình duyệt không hỗ trợ): chọn thư mục kiểu cũ, dùng được cả Desktop/Documents mà Chrome chặn ở kiểu mới.
+  async function onBrowse(e) {
+    if (!window.showDirectoryPicker || (e && e.shiftKey)) { $('fallbackDirInput').click(); return; }
+    const h = await pickDir(); if (!h) return;
+    const src = cleanSrc();
+    if (!src) toast('Hãy nhập Source Path tương ứng với thư mục vừa chọn.', 'warning');
+    else if (lastSeg(src).toLowerCase() !== h.name.toLowerCase()) toast('Source Path không kết thúc bằng "' + h.name + '". Kiểm tra lại để lệnh đúng.', 'warning');
+    hideGrantBar();
+    await loadFromHandle(h, h.name);
+  }
+  function onFallbackDir(e) {
+    // Chỉ lấy file ở cấp 1 của thư mục đã chọn (bỏ thư mục con)
+    const files = Array.from(e.target.files).filter(f => { const p = f.webkitRelativePath || ''; return !p || p.split('/').length <= 2; });
+    const folder = files[0] && files[0].webkitRelativePath ? files[0].webkitRelativePath.split('/')[0] : 'thư mục đã chọn';
+    const src = cleanSrc();
+    if (!src) toast('Hãy nhập Source Path tương ứng với thư mục vừa chọn.', 'warning');
+    else if (files[0] && files[0].webkitRelativePath && lastSeg(src).toLowerCase() !== folder.toLowerCase()) toast('Source Path không kết thúc bằng "' + folder + '". Kiểm tra lại để lệnh đúng.', 'warning');
+    hideGrantBar();
+    log('Chọn thư mục kiểu cũ (không lưu quyền, lần sau phải chọn lại)');
+    setFiles(files.map(f => ({ name: f.name, getFile: async () => f })), folder);
+    e.target.value = '';
+  }
+
+  /* ====================================================================
+   *  DANH SÁCH FILE + TRẠNG THÁI LỆNH (FR-004, 007)
+   * ==================================================================== */
+  function opKey(f) { return cleanSrc().toLowerCase() + '\\' + f.name.toLowerCase(); }
+  function getOp(f, create) {
+    const k = opKey(f); let op = S.ops.get(k);
+    if (!op && create) { op = { src: cleanSrc(), orig: f.name, newName: null, dest: null, del: false, rSeq: 0, mSeq: 0, dSeq: 0 }; S.ops.set(k, op); }
+    return op || null;
+  }
+  const curName = (f) => { const op = getOp(f, false); return (op && op.newName) || f.name; };
+
+  function fillItem(f) {
+    const el = f.el; el.textContent = '';
+    const op = getOp(f, false);
+    el.classList.toggle('deleted', !!(op && op.del));
+    const a = document.createElement('span'); a.className = 'fold'; a.textContent = f.name; el.appendChild(a);
+    if (op && op.newName) { const n = document.createElement('span'); n.className = 'fnew'; n.textContent = '  →  ' + op.newName; el.appendChild(n); }
+    if (op && op.dest != null && op.mSeq) {
+      const c = document.createElement('span'); c.className = 'fchip'; c.title = 'Move → ' + op.dest;
+      const i = document.createElement('i'); i.className = 'bi bi-folder2'; c.appendChild(i); c.appendChild(document.createTextNode(' ' + lastSeg(op.dest))); el.appendChild(c);
+    }
+    if (op && op.del) {
+      const c = document.createElement('span'); c.className = 'fdel'; c.title = 'Sẽ chuyển vào thùng rác';
+      const i = document.createElement('i'); i.className = 'bi bi-trash3'; c.appendChild(i); c.appendChild(document.createTextNode(' Xóa')); el.appendChild(c);
+    }
+    el.classList.toggle('active', S.sel === f);
+    el.setAttribute('aria-selected', String(S.sel === f));
+  }
+  function renderFileList() {
+    const box = $('lstFileList'); box.textContent = '';
+    const list = visibleFiles();
+    for (const f of list) {
+      const b = document.createElement('button'); b.type = 'button'; b.tabIndex = -1; b.className = 'fitem'; b.setAttribute('role', 'option');
+      f.el = b; b.onclick = () => { selectFile(f); box.focus(); };
+      fillItem(f); box.appendChild(b);
+    }
+    $('fileCount').textContent = list.length;
+  }
+  const refreshAllLabels = () => { for (const f of visibleFiles()) if (f.el) fillItem(f); updatePreviewChip(); };
+
+  function updateFilterBtn() {
+    const b = $('btnFilterPdf');
+    b.classList.toggle('btn-secondary', S.onlyPdf); b.classList.toggle('btn-outline-secondary', !S.onlyPdf);
+    b.setAttribute('aria-pressed', String(S.onlyPdf));
+  }
+  function updatePreviewChip() {
+    const f = S.sel; const el = $('previewFileName');
+    if (!f) { el.textContent = '—'; return; }
+    const op = getOp(f, false); let t = f.name;
+    if (op && op.del) t += '   ·   sẽ xóa';
+    else {
+      if (op && op.newName) t += '  →  ' + op.newName;
+      if (op && op.dest != null && op.mSeq) t += '   ·   Move → ' + lastSeg(op.dest);
+    }
+    el.textContent = t;
+  }
+  function setQuickEnabled(on) { ['pvMovePath', 'pvBtnMove', 'pvBtnDelete'].forEach(id => { $(id).disabled = !on; }); }
+
+  function selectFile(f) {
+    const prev = S.sel; S.sel = f;
+    if (prev && prev.el) { prev.el.classList.remove('active'); prev.el.setAttribute('aria-selected', 'false'); }
+    if (f.el) { f.el.classList.add('active'); f.el.setAttribute('aria-selected', 'true'); f.el.scrollIntoView({ block: 'nearest' }); }
+    $('txtRename').value = splitName(curName(f)).base;
+    $('txtMovePath').value = ''; $('pvMovePath').value = '';   // tránh sinh Move nhầm sang thư mục của file trước
+    setQuickEnabled(true); updatePreviewChip();
+    schedulePreview(f);
+    combos.forEach(c => c.hide());
+  }
+
+  /* ====================================================================
+   *  SINH LỆNH (FR-021, 031, 040, 080)
+   * ==================================================================== */
+  const badName = (n) => /[\\/:*?"<>|]/.test(n) || /[. ]$/.test(n);
+  function computeTarget(f, txt) { const { ext } = splitName(f.name); return ext && txt.toLowerCase().endsWith(ext.toLowerCase()) ? txt : txt + ext; }
+  function applyRename(f, op, target) {
+    if (target === f.name) { op.newName = null; op.rSeq = 0; }
+    else { op.newName = target; if (!op.rSeq) op.rSeq = ++S.seq; }
+  }
+  function noteSpecial(...parts) { if (parts.some(p => /%/.test(p || ''))) toast('Tên/đường dẫn có ký tự %. Nếu chạy trong file .bat hãy nhân đôi thành %%.', 'info'); }
+  const guardDeleted = (op) => { if (op && op.del) { toast('File đang đánh dấu xóa. Bấm Xóa lần nữa để bỏ trước khi đổi tên/di chuyển.', 'warning'); return true; } return false; };
+
+  function genRename() {
+    const f = S.sel; if (!f) { toast('Hãy chọn một file!', 'warning'); return false; }
+    const txt = $('txtRename').value.trim(); if (!txt) { toast('Nhập tên mới!', 'warning'); return false; }
+    if (!cleanSrc()) { toast('Nhập Source Path!', 'warning'); return false; }
+    if (guardDeleted(getOp(f, false))) return false;
+    const target = computeTarget(f, txt);
+    if (badName(target)) { toast('Tên mới chứa ký tự không hợp lệ ( \\ / : * ? " < > | ) hoặc kết thúc bằng dấu chấm/khoảng trắng.', 'error'); return false; }
+    const op = getOp(f, false);
+    if (target === ((op && op.newName) || f.name)) { toast('Tên không đổi', 'info'); return true; }
+    const o = getOp(f, true); applyRename(f, o, target);
+    noteSpecial(f.name, target);
+    log('Rename: ' + f.name + '  →  ' + target);
+    renderCmd(); fillItem(f); updatePreviewChip();
+    return true;
+  }
+
+  function genMove() {
+    const f = S.sel; if (!f) { toast('Hãy chọn một file!', 'warning'); return false; }
+    let dest = $('txtMovePath').value.trim(); if (!dest) { toast('Nhập đường dẫn đích!', 'warning'); return false; }
+    if (!cleanSrc()) { toast('Nhập Source Path!', 'warning'); return false; }
+    if (guardDeleted(getOp(f, false))) return false;
+    dest = dest.replace(/[\\/]+$/, '');
+    const op = getOp(f, true);
+    const txt = $('txtRename').value.trim();
+    if (txt) {                                           // tên đang gõ khác tên hiện tại => sinh luôn lệnh Rename (nằm ở nhóm Rename)
+      const target = computeTarget(f, txt);
+      if (badName(target)) { toast('Tên mới chứa ký tự không hợp lệ ( \\ / : * ? " < > | ).', 'error'); return false; }
+      if (target !== (op.newName || f.name)) { applyRename(f, op, target); log('Rename: ' + f.name + '  →  ' + target); }
+    }
+    op.dest = dest; if (!op.mSeq) op.mSeq = ++S.seq;
+    noteSpecial(f.name, op.newName, dest);
+    log('Move: ' + (op.newName || f.name) + '  →  ' + dest);
+    renderCmd(); fillItem(f); updatePreviewChip();
+    combos.forEach(c => c.hide());
+    $('lstFileList').focus();                            // xong Move thì quay lại danh sách file
+    return true;
+  }
+
+  // Xóa = chuyển vào thùng rác (sinh lệnh PowerShell/Recycle Bin). Đánh dấu xóa PHẢI được user xác nhận; bấm lần nữa để bỏ.
+  let pendingDel = null;
+  function genDelete() {
+    const f = S.sel; if (!f) { toast('Hãy chọn một file!', 'warning'); return false; }
+    if (!cleanSrc()) { toast('Nhập Source Path!', 'warning'); return false; }
+    const op = getOp(f, true);
+    if (op.del) {                                      // bỏ đánh dấu: không cần xác nhận
+      op.del = false; op.dSeq = 0; log('Bỏ xóa: ' + f.name); toast('Đã bỏ lệnh xóa', 'info');
+      renderCmd(); fillItem(f); updatePreviewChip(); $('lstFileList').focus(); return true;
+    }
+    pendingDel = f;
+    $('confirmDelName').textContent = f.name;
+    $('confirmDelNote').textContent = (op.newName || (op.dest != null && op.mSeq)) ? 'Lệnh Rename/Move đã sinh cho file này sẽ bị hủy.' : '';
+    bootstrap.Modal.getOrCreateInstance($('confirmDelModal')).show();
+    return true;
+  }
+  function applyDelete(f) {
+    const op = getOp(f, true);
+    op.newName = null; op.rSeq = 0; op.dest = null; op.mSeq = 0;
+    op.del = true; op.dSeq = ++S.seq;
+    log('Xóa (thùng rác): ' + f.name + ' (đã xác nhận)'); noteSpecial(f.name);
+    renderCmd(); fillItem(f); updatePreviewChip();
+    $('lstFileList').focus();
+  }
+
+  // Thứ tự: mọi ren, rồi mọi move, rồi mọi lệnh xóa (FR-040)
+  const psq = (s) => s.replace(/'/g, "''");
+  const cdLine = (src) => 'cd /d "' + (/^[A-Za-z]:$/.test(src) ? src + '\\' : src) + '"';
+  function buildCommands() {
+    const ops = [...S.ops.values()], items = [];
+    ops.filter(o => !o.del && o.newName && o.rSeq).sort((a, b) => a.rSeq - b.rSeq)
+      .forEach(o => items.push({ src: o.src, line: 'ren "' + o.src + '\\' + o.orig + '" "' + o.newName + '"' }));
+    ops.filter(o => !o.del && o.dest != null && o.mSeq).sort((a, b) => a.mSeq - b.mSeq)
+      .forEach(o => { const c = o.newName || o.orig; items.push({ src: o.src, line: 'move "' + o.src + '\\' + c + '" "' + o.dest + '\\' + c + '"' }); });
+    ops.filter(o => o.del && o.dSeq).sort((a, b) => a.dSeq - b.dSeq)
+      .forEach(o => items.push({ src: o.src, line: 'powershell -NoProfile -Command "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile(\'' + psq(o.src + '\\' + o.orig) + '\',\'OnlyErrorDialogs\',\'SendToRecycleBin\')"' }));
+    // Luôn có `cd /d` tới thư mục nguồn trước các lệnh (lặp lại khi đổi thư mục nguồn)
+    const lines = []; let cwd = null;
+    for (const it of items) {
+      if (it.src && (cwd === null || it.src.toLowerCase() !== cwd.toLowerCase())) { lines.push(cdLine(it.src)); cwd = it.src; }
+      lines.push(it.line);
+    }
+    return { lines, count: items.length };
+  }
+  function renderCmd() {
+    const { lines, count } = buildCommands();
+    const box = $('cmdContent'); box.textContent = '';
+    if (!lines.length) { const d = document.createElement('div'); d.className = 'cmd-empty'; d.textContent = 'Chưa có lệnh nào được sinh ra...'; box.appendChild(d); }
+    else for (const l of lines) { const d = document.createElement('div'); d.className = 'cmd-line'; d.textContent = l; box.appendChild(d); }
+    $('cmdCount').textContent = count;
+    const o = $('cmdOutput'); o.scrollTop = o.scrollHeight;
+  }
+
+  // Launcher (cầu nối CMD): custom URL protocol pdfrename-cmd:// do launcher/ cài trên Windows
+  async function launchCmd(mode) {
+    const src = cleanSrc(); if (!src) { toast('Nhập Source Path!', 'warning'); return; }
+    const { lines, count } = buildCommands();
+    if (mode === 'run' && !count) { toast('Chưa có lệnh để chạy', 'warning'); return; }
+    if (lines.length && !(await copyText(lines.join('\n')))) { toast('Không copy được lệnh vào clipboard', 'error'); return; }
+    let blurred = false; const onBlur = () => { blurred = true; }; window.addEventListener('blur', onBlur, { once: true });
+    log((mode === 'run' ? 'Gọi launcher: chạy ' + count + ' lệnh (sẽ hỏi xác nhận trong CMD)' : 'Gọi launcher: mở CMD tại ' + src));
+    toast(mode === 'run' ? 'Đang gọi launcher. Hãy xác nhận Y/N trong cửa sổ CMD.' : 'Đang mở CMD. Lệnh đã copy sẵn, dán bằng chuột phải.', 'info');
+    const a = document.createElement('a'); a.href = 'pdfrename-cmd://' + mode + '/?dir=' + encodeURIComponent(src);
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => { window.removeEventListener('blur', onBlur); if (!blurred) toast('Chưa thấy cửa sổ CMD? Cài launcher theo launcher/README.md.', 'warning'); }, 2200);
+  }
+
+  /* ====================================================================
+   *  THƯ MỤC GỐC + COMBOBOX FUZZY (FR-033..035, 090)
+   * ==================================================================== */
+  async function toggleRoot(r) {
+    const my = ++S.rootSeq;
+    if (S.activeRoot && S.activeRoot.id === r.id) { S.activeRoot = null; S.subs = []; setRootStatus(''); renderRoots(); combos.forEach(c => c.hide()); return; }
+    if (!r.path) { toast('Thư mục gốc "' + r.name + '" chưa có đường dẫn. Hãy nhập trong Cài đặt.', 'warning'); return; }
+    const h = await resolveHandle(r); if (!h || my !== S.rootSeq) return;
+    S.activeRoot = r; S.subs = []; renderRoots(); setRootStatus('đang nạp thư mục con…');
+    try {
+      const subs = [];
+      for await (const [name, eh] of h.entries()) if (eh.kind === 'directory') subs.push(makeSub(name));
+      if (my !== S.rootSeq) return;
+      subs.sort((a, b) => a.name.localeCompare(b.name));
+      S.subs = subs; setRootStatus(subs.length + ' thư mục con');
+      log('Thư mục gốc "' + r.name + '": ' + subs.length + ' thư mục con');
+    } catch (e) {
+      S.activeRoot = null; renderRoots(); setRootStatus('');
+      toast('Không đọc được thư mục gốc: ' + e.message, 'error'); log('Lỗi đọc thư mục gốc: ' + e.message, 'error');
+    }
+    combos.forEach(c => c.refresh());
+  }
+
+  function currentQuery() {
+    const typed = $('txtMovePath').value.trim();
+    if (typed) return { q: typed, typing: true };
+    const base = $('txtRename').value.trim() || (S.sel ? splitName(S.sel.name).base : '');
+    return { q: base, typing: false };
+  }
+  const syncMoveInputs = (from) => { [$('txtMovePath'), $('pvMovePath')].forEach(i => { if (i !== from) i.value = from.value; }); };
+
+  // Một combobox gắn vào (input, popup); dùng cho ô Move chính và ô Move nhanh trong preview.
+  function makeCombo(input, pop, onEscape) {
+    const C = { items: [], idx: -1 };
+    C.visible = () => pop.classList.contains('show');
+    C.hide = () => { pop.classList.remove('show'); C.items = []; C.idx = -1; };
+    C.paint = () => {
+      pop.textContent = '';
+      if (!C.items.length) { const d = document.createElement('div'); d.className = 'mp-empty'; d.textContent = 'Không có thư mục khớp'; pop.appendChild(d); return; }
+      C.items.forEach((it, i) => {
+        const d = document.createElement('div'); d.className = 'mp-item' + (i === C.idx ? ' sel' : ''); d.setAttribute('role', 'option');
+        const n = document.createElement('span'); n.textContent = it.s.name;
+        const r = document.createElement('span'); r.className = 'mp-root'; r.textContent = S.activeRoot ? S.activeRoot.name : '';
+        d.appendChild(n); d.appendChild(r);
+        d.addEventListener('mousedown', (e) => { e.preventDefault(); chooseSub(it.s, input); });
+        pop.appendChild(d);
+      });
+    };
+    C.refresh = () => {
+      if (!S.activeRoot || document.activeElement !== input || /[\\/]/.test(input.value)) { C.hide(); return; }
+      const { q, typing } = currentQuery(); if (!q) { C.hide(); return; }
+      C.items = rankSubs(q, typing); C.idx = C.items.length ? 0 : -1;
+      C.paint(); pop.classList.add('show');
+    };
+    input.addEventListener('input', () => { syncMoveInputs(input); C.refresh(); });
+    input.addEventListener('focus', C.refresh);
+    input.addEventListener('blur', () => setTimeout(C.hide, 120));
+    input.addEventListener('keydown', (e) => {
+      const open = C.visible();
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && open && C.items.length) {
+        e.preventDefault(); const n = C.items.length;
+        C.idx = (C.idx + (e.key === 'ArrowDown' ? 1 : -1) + n) % n; C.paint();
+        const el = pop.children[C.idx]; if (el) el.scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter') {
         e.preventDefault();
-        generateMoveCmd();
+        if (open && C.idx >= 0 && C.items[C.idx]) chooseSub(C.items[C.idx].s, input); else genMove();
+      } else if (e.key === 'Escape') {
+        e.preventDefault(); if (open) C.hide(); else onEscape();
       }
     });
+    return C;
+  }
+  function focusRename() { const r = $('txtRename'); r.focus(); r.select(); }
+  function focusMove() { const m = $('txtMovePath'); m.focus(); m.select(); }
+  const combos = [];
+  combos.push(makeCombo($('txtMovePath'), $('movePopup'), focusRename));
+  combos.push(makeCombo($('pvMovePath'), $('pvMovePopup'), () => $('lstFileList').focus()));
+  function chooseSub(sub, input) {
+    const v = S.activeRoot.path.replace(/[\\/]+$/, '') + '\\' + sub.name;
+    $('txtMovePath').value = v; $('pvMovePath').value = v;
+    combos.forEach(c => c.hide()); input.focus(); input.setSelectionRange(v.length, v.length);
+  }
 
-    window.onload = () => {
-      loadSettings();
-      renderRecommendList();
-    };
+  /* ====================================================================
+   *  PREVIEW PDF: chỉ render trang đầu rồi preload phần còn lại (FR-010..015, 100..104)
+   * ==================================================================== */
+  const PV = { docs: [], cache: new Map(), gen: 0, task: null };
+  const dprNow = () => Math.min(window.devicePixelRatio || 1, 2);
+  const cacheKey = (doc, p, scale, dpr) => doc._uid + ':' + p + ':' + Math.round(scale * 1000) + ':' + dpr;
+  function cacheGet(k) { const v = PV.cache.get(k); if (v) { PV.cache.delete(k); PV.cache.set(k, v); } return v; }
+  function cachePut(k, cv) { PV.cache.delete(k); PV.cache.set(k, cv); while (PV.cache.size > 16) PV.cache.delete(PV.cache.keys().next().value); }
+  function dropDoc(f) {
+    const p = f._docP; f._docP = null;
+    if (p) p.then(d => { for (const k of [...PV.cache.keys()]) if (k.startsWith(d._uid + ':')) PV.cache.delete(k); d.destroy(); }).catch(() => { });
+  }
+  function trimDocs() {
+    for (let i = 0; i < PV.docs.length && PV.docs.length > 4;) {
+      const f = PV.docs[i]; if (f === S.pvFile) { i++; continue; }
+      PV.docs.splice(i, 1); dropDoc(f);
+    }
+  }
+  // Tài liệu được cache theo file (LRU 4): chọn lại / prefetch file kế bên là gần như tức thì
+  function getDocFor(f) {
+    PV.docs = PV.docs.filter(x => x !== f); PV.docs.push(f);
+    if (!f._docP) {
+      f._docP = (async () => {
+        const file = await f.getFile(); const buf = await file.arrayBuffer();
+        const doc = await pdfjsLib.getDocument({ data: buf }).promise; doc._uid = ++S.docSeq; return doc;
+      })();
+      f._docP.catch(() => { f._docP = null; });
+    }
+    trimDocs();
+    return f._docP;
+  }
+  function resetPvCache() {
+    PV.gen++; if (PV.task) { try { PV.task.cancel(); } catch (e) { } }
+    for (const f of PV.docs) dropDoc(f);
+    PV.docs = []; PV.cache.clear(); S.pdf = null; S.pvFile = null;
+  }
+
+  let pvTimer = null;
+  function schedulePreview(f) { clearTimeout(pvTimer); pvTimer = setTimeout(() => openPreview(f), 30); }
+  async function cancelRender() {
+    if (S.renderTask) { try { S.renderTask.cancel(); } catch (e) { } try { await S.renderTask.promise; } catch (e) { } S.renderTask = null; }
+  }
+  function setPvEnabled(on) {
+    $('pvTools').querySelectorAll('button').forEach(b => { b.disabled = !on; });
+    if (!on) { $('pageIndicator').textContent = '–'; $('zoomLabel').textContent = '–'; }
+  }
+  async function clearPdf(msg) {
+    S.loadSeq++; S.renderSeq++; PV.gen++; clearTimeout(pvTimer);
+    if (PV.task) { try { PV.task.cancel(); } catch (e) { } }
+    await cancelRender();
+    S.pdf = null; S.pvFile = null;
+    $('pdfCanvas').style.display = 'none';
+    $('pvEmptyMsg').textContent = msg || 'Chọn một file PDF để xem trước';
+    $('pvEmpty').style.display = 'flex'; setPvEnabled(false);
+  }
+  async function openPreview(f) {
+    const my = ++S.loadSeq; S.pvFile = f;
+    if (!isPdf(f.name)) { await clearPdf('Không phải file PDF, không có preview'); return; }
+    try {
+      const doc = await getDocFor(f);
+      if (my !== S.loadSeq) return;
+      S.pdf = doc; S.page = 1; S.zoomMode = 'fit';
+      $('pvEmpty').style.display = 'none'; $('pdfCanvas').style.display = 'block'; setPvEnabled(true);
+      await renderPage();
+    } catch (e) {
+      if (my !== S.loadSeq) return;
+      await clearPdf('Không mở được file PDF');
+      toast('Không mở được PDF: ' + f.name, 'error'); log('Lỗi mở PDF "' + f.name + '": ' + (e && e.message), 'error');
+    }
+  }
+  function pageScaleFor(base) {
+    if (S.zoomMode === 'fit') { const availH = Math.max(100, $('pvViewport').clientHeight - 24); return Math.min(4, Math.max(0.2, availH / base.height)); }
+    return S.scale;
+  }
+  // Vẽ trang hiện tại: ưu tiên cache; không có thì render ra canvas ẩn rồi mới đưa lên màn hình (không bị nháy trắng)
+  async function renderPage() {
+    if (!S.pdf) return;
+    const my = ++S.renderSeq; PV.gen++;
+    if (PV.task) { try { PV.task.cancel(); } catch (e) { } }
+    await cancelRender();
+    if (my !== S.renderSeq || !S.pdf) return;
+    const doc = S.pdf, pageNo = S.page; let page;
+    try { page = await doc.getPage(pageNo); } catch (e) { return; }
+    if (my !== S.renderSeq) return;
+    const base = page.getViewport({ scale: 1 });
+    const scale = pageScaleFor(base); S.scale = scale;
+    const dpr = dprNow(); const vp = page.getViewport({ scale: scale * dpr });
+    const key = cacheKey(doc, pageNo, scale, dpr);
+    let cv = cacheGet(key);
+    if (!cv) {
+      cv = document.createElement('canvas'); cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+      const task = page.render({ canvasContext: cv.getContext('2d'), viewport: vp }); S.renderTask = task;
+      try { await task.promise; }
+      catch (e) { if (!(e && e.name === 'RenderingCancelledException')) log('Lỗi render PDF: ' + (e && e.message), 'error'); return; }
+      finally { if (S.renderTask === task) S.renderTask = null; }
+      if (my !== S.renderSeq) return;
+      cachePut(key, cv);
+    }
+    const c = $('pdfCanvas');
+    c.width = cv.width; c.height = cv.height;
+    c.style.width = Math.floor(vp.width / dpr) + 'px'; c.style.height = Math.floor(vp.height / dpr) + 'px';
+    c.getContext('2d').drawImage(cv, 0, 0);
+    updatePvTools();
+    const gen = ++PV.gen;
+    idleWait(200).then(() => { if (gen === PV.gen && S.pdf === doc) preloadPages(doc, gen); });
+  }
+  async function cachePage(doc, p, gen) {
+    const page = await doc.getPage(p); if (gen !== PV.gen) return;
+    const base = page.getViewport({ scale: 1 }); const scale = pageScaleFor(base); const dpr = dprNow();
+    const key = cacheKey(doc, p, scale, dpr); if (PV.cache.has(key)) return;
+    const vp = page.getViewport({ scale: scale * dpr });
+    const cv = document.createElement('canvas'); cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+    const task = page.render({ canvasContext: cv.getContext('2d'), viewport: vp }); PV.task = task;
+    try { await task.promise; } catch (e) { return; } finally { if (PV.task === task) PV.task = null; }
+    if (gen === PV.gen) cachePut(key, cv);
+  }
+  // Trang đầu đã hiện → nạp dần các trang còn lại (tối đa 9) và file kế bên (trước/sau) lúc rảnh
+  async function preloadPages(doc, gen) {
+    const order = []; for (let p = S.page + 1; p <= doc.numPages; p++) order.push(p); for (let p = 1; p < S.page; p++) order.push(p);
+    for (const p of order.slice(0, 9)) {
+      if (gen !== PV.gen || S.pdf !== doc) return;
+      await idleWait(300); if (gen !== PV.gen || S.pdf !== doc) return;
+      try { await cachePage(doc, p, gen); } catch (e) { return; }
+    }
+    if (gen === PV.gen) prefetchNeighbors(gen);
+  }
+  async function prefetchNeighbors(gen) {
+    const list = visibleFiles(); const i = list.indexOf(S.sel); if (i < 0) return;
+    for (const n of [list[i + 1], list[i - 1]]) {
+      if (!n || !isPdf(n.name)) continue;
+      try {
+        await idleWait(400); if (gen !== PV.gen) return;
+        const doc = await getDocFor(n); if (gen !== PV.gen) return;
+        await cachePage(doc, 1, gen);
+      } catch (e) { }
+    }
+  }
+  function updatePvTools() {
+    if (!S.pdf) return;
+    $('pageIndicator').textContent = S.page + '/' + S.pdf.numPages;
+    $('zoomLabel').textContent = Math.round(S.scale * 100) + '%';
+    $('btnPrevPage').disabled = S.page <= 1; $('btnNextPage').disabled = S.page >= S.pdf.numPages;
+    $('btnFit').classList.toggle('active', S.zoomMode === 'fit');
+  }
+  function zoomBy(d) {
+    if (!S.pdf) return;
+    S.zoomMode = 'manual';
+    S.scale = Math.min(3, Math.max(0.4, Math.round((S.scale + d) * 100) / 100));
+    renderPage();
+  }
+  (function initPreviewControls() {
+    $('btnPrevPage').onclick = () => { if (S.pdf && S.page > 1) { S.page--; renderPage(); } };
+    $('btnNextPage').onclick = () => { if (S.pdf && S.page < S.pdf.numPages) { S.page++; renderPage(); } };
+    $('btnZoomIn').onclick = () => zoomBy(0.2);
+    $('btnZoomOut').onclick = () => zoomBy(-0.2);
+    $('btnFit').onclick = () => { if (S.pdf) { S.zoomMode = 'fit'; renderPage(); } };
+    let raf = 0;
+    new ResizeObserver(() => { if (S.pdf && S.zoomMode === 'fit') { cancelAnimationFrame(raf); raf = requestAnimationFrame(renderPage); } }).observe($('pvViewport'));
+  })();
+
+  /* ====================================================================
+   *  SETTINGS MODAL: bảng key/value (FR-050..055)
+   * ==================================================================== */
+  let E = { fav: [], roots: [], deleted: [] };
+  const DEFAULTS = { fav: () => [{ id: uid(), name: 'Temp', path: 'C:\\Temps' }], roots: () => [] };
+
+  function openSettings() {
+    E = { fav: S.favs.map(x => ({ ...x })), roots: S.roots.map(x => ({ ...x })), deleted: [] };
+    renderKV('fav'); renderKV('roots');
+    bootstrap.Modal.getOrCreateInstance($('settingsModal')).show();
+  }
+  function renderKV(kind) {
+    const tb = $('kv-' + kind); tb.textContent = '';
+    E[kind].forEach((row) => {
+      const tr = document.createElement('tr');
+      const err = row._err || {};
+      const mk = (val, ph, key) => {
+        const td = document.createElement('td');
+        const i = document.createElement('input'); i.type = 'text'; i.value = val; i.placeholder = ph; i.autocomplete = 'off';
+        i.className = 'form-control form-control-sm' + (err[key] ? ' is-invalid' : '');
+        i.oninput = () => { row[key] = i.value; };
+        td.appendChild(i);
+        if (err[key]) { const f = document.createElement('div'); f.className = 'invalid-feedback'; f.textContent = err[key]; td.appendChild(f); }
+        return td;
+      };
+      tr.appendChild(mk(row.name, 'Tên hiển thị', 'name'));
+      tr.appendChild(mk(row.path, kind === 'fav' ? 'D:\\HoSo\\Nguon' : 'D:\\HoSo\\CongVan', 'path'));
+      const tdL = document.createElement('td'); const box = document.createElement('div'); box.className = 'd-flex flex-column gap-1 align-items-start';
+      const pick = document.createElement('button'); pick.type = 'button'; pick.className = 'btn btn-sm btn-outline-secondary';
+      pick.innerHTML = '<i class="bi bi-folder2-open"></i> Chọn thư mục…';
+      pick.onclick = async () => { const h = await pickDir(); if (h) { row.handle = h; if (!row.name.trim()) row.name = h.name; renderKV(kind); } };
+      const badge = document.createElement('span'); badge.className = 'badge bg-secondary'; badge.textContent = 'Chưa liên kết';
+      const h = row.handle || S.handles.get(row.id);
+      if (h) {
+        badge.textContent = h.name;
+        if (row.handle) { badge.className = 'badge bg-success'; badge.textContent = 'Đã chọn · ' + h.name; }
+        else permState(h).then(p => { badge.className = 'badge ' + (p === 'granted' ? 'bg-success' : 'bg-warning text-dark'); badge.textContent = (p === 'granted' ? 'Đã cấp quyền · ' : 'Cần cấp lại · ') + h.name; });
+      }
+      box.appendChild(pick); box.appendChild(badge); tdL.appendChild(box); tr.appendChild(tdL);
+      const tdD = document.createElement('td'); const del = document.createElement('button'); del.type = 'button'; del.className = 'btn btn-sm btn-outline-danger'; del.title = 'Xóa dòng'; del.setAttribute('aria-label', 'Xóa dòng');
+      del.innerHTML = '<i class="bi bi-trash"></i>';
+      del.onclick = () => { E.deleted.push(row.id); E[kind] = E[kind].filter(r => r !== row); renderKV(kind); };
+      tdD.appendChild(del); tr.appendChild(tdD);
+      tb.appendChild(tr);
+    });
+    if (!E[kind].length) { const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 4; td.className = 'text-muted small text-center'; td.textContent = 'Chưa có dòng nào.'; tr.appendChild(td); tb.appendChild(tr); }
+  }
+  function addRow(kind) {
+    E[kind].push({ id: uid(), name: '', path: '' }); renderKV(kind);
+    const rows = $('kv-' + kind).querySelectorAll('tr'); const last = rows[rows.length - 1]; if (last) last.querySelector('input').focus();
+  }
+  function validateKV(kind) {
+    const seen = new Set(); let ok = true;
+    E[kind].forEach(r => {
+      r._err = {}; const n = r.name.trim(), p = r.path.trim();
+      if (!n) r._err.name = 'Tên không được để trống';
+      else if (seen.has(n.toLowerCase())) r._err.name = 'Tên bị trùng';
+      seen.add(n.toLowerCase());
+      if (!PATH_RE.test(p)) r._err.path = 'Dạng D:\\thư-mục hoặc \\\\server\\share\\…';
+      if (r._err.name || r._err.path) ok = false;
+    });
+    return ok;
+  }
+  async function saveSettings() {
+    const okF = validateKV('fav'), okR = validateKV('roots');
+    if (!okF || !okR) {
+      renderKV('fav'); renderKV('roots');
+      bootstrap.Tab.getOrCreateInstance($(okF ? 'tabBtnRoots' : 'tabBtnFav')).show();
+      toast('Cài đặt có dòng chưa hợp lệ. Hãy kiểm tra các ô đỏ.', 'error'); return;
+    }
+    const clean = (rows) => rows.map(r => ({ id: r.id, name: r.name.trim(), path: r.path.trim() }));
+    S.favs = clean(E.fav); S.roots = clean(E.roots);
+    writeJSON(K.FAV, S.favs); writeJSON(K.ROOTS, S.roots);
+    for (const r of [...E.fav, ...E.roots]) if (r.handle) await saveHandle(r.id, r.handle);
+    const alive = new Set([...S.favs, ...S.roots].map(r => r.id));
+    for (const id of E.deleted) if (!alive.has(id)) { S.handles.delete(id); try { await IDB.del(id); } catch (e) { } }
+    if (S.activeRoot) {
+      const nr = S.roots.find(r => r.id === S.activeRoot.id);
+      if (!nr || nr.path !== S.activeRoot.path) { S.activeRoot = null; S.subs = []; setRootStatus(''); combos.forEach(c => c.hide()); } else S.activeRoot = nr;
+    }
+    renderFav(); renderRoots();
+    bootstrap.Modal.getOrCreateInstance($('settingsModal')).hide();
+    toast('Đã lưu cài đặt', 'success'); log('Đã lưu cài đặt (' + S.favs.length + ' yêu thích, ' + S.roots.length + ' thư mục gốc)');
+  }
+  function resetCurrentTab() {
+    const kind = $('tabBtnFav').classList.contains('active') ? 'fav' : 'roots';
+    E.deleted.push(...E[kind].map(r => r.id)); E[kind] = DEFAULTS[kind](); renderKV(kind);
+  }
+
+  /* ====================================================================
+   *  PHÍM TẮT (FR-060..068)
+   * ==================================================================== */
+  $('lstFileList').addEventListener('keydown', (e) => {
+    const list = visibleFiles();
+    if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
+      e.preventDefault();
+      if (!S.sel) { toast('Hãy chọn một file!', 'warning'); return; }
+      focusRename();
+    } else if (e.key === 'Escape') { e.preventDefault(); $('btnBrowse').focus(); }
+    else if (e.key === 'Delete') { e.preventDefault(); genDelete(); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+      e.preventDefault(); if (!list.length) return;
+      let i = S.sel ? list.indexOf(S.sel) : -1;
+      if (e.key === 'ArrowDown') i = Math.min(list.length - 1, i + 1);
+      else if (e.key === 'ArrowUp') i = Math.max(0, i < 0 ? 0 : i - 1);
+      else if (e.key === 'Home') i = 0; else i = list.length - 1;
+      selectFile(list[i]);
+    }
+  });
+  $('txtRename').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); if (genRename()) focusMove(); }
+    else if (e.key === 'Escape') { e.preventDefault(); $('lstFileList').focus(); }
+  });
+  $('txtRename').addEventListener('input', () => combos.forEach(c => c.refresh()));
+
+  /* ====================================================================
+   *  GẮN SỰ KIỆN CÒN LẠI
+   * ==================================================================== */
+  $('selFavPaths').addEventListener('change', onFavChange);
+  $('btnGrant').addEventListener('click', grantCurrent);
+  $('btnGrantBar').addEventListener('click', grantCurrent);
+  $('btnBrowse').addEventListener('click', onBrowse);
+  $('fallbackDirInput').addEventListener('change', onFallbackDir);
+  $('txtSourcePath').addEventListener('input', refreshAllLabels);
+  $('btnFilterPdf').addEventListener('click', () => {
+    S.onlyPdf = !S.onlyPdf; S.sel = null; updateFilterBtn(); renderFileList();
+    setQuickEnabled(false); clearPdf('Chọn một file PDF để xem trước'); updatePreviewChip();
+  });
+  $('btnGenRename').addEventListener('click', () => { if (genRename()) focusMove(); });
+  $('btnGenMove').addEventListener('click', genMove);
+  $('pvBtnMove').addEventListener('click', genMove);
+  $('btnDelete').addEventListener('click', genDelete);
+  $('btnConfirmDel').addEventListener('click', () => {
+    const f = pendingDel; pendingDel = null;
+    bootstrap.Modal.getOrCreateInstance($('confirmDelModal')).hide();
+    if (f) applyDelete(f);
+  });
+  $('confirmDelModal').addEventListener('shown.bs.modal', () => $('btnConfirmDel').focus());
+  $('confirmDelModal').addEventListener('hidden.bs.modal', () => { pendingDel = null; $('lstFileList').focus(); });
+  $('pvBtnDelete').addEventListener('click', genDelete);
+
+  $('btnCopyCmd').addEventListener('click', async () => {
+    const { lines, count } = buildCommands();
+    if (!count) { toast('Chưa có lệnh để copy', 'warning'); return; }
+    if (await copyText(lines.join('\n'))) { toast('Đã copy mã CMD!', 'success'); log('Đã copy ' + count + ' lệnh (kèm cd)'); }
+    else toast('Không copy được vào clipboard', 'error');
+  });
+  $('btnLaunchCmd').addEventListener('click', () => launchCmd('open'));
+  $('btnRunCmd').addEventListener('click', () => launchCmd('run'));
+  $('btnClearCmd').addEventListener('click', () => { const n = S.ops.size; S.ops.clear(); renderCmd(); refreshAllLabels(); log('Đã xóa danh sách lệnh (' + n + ' mục)'); });
+  $('btnToggleLogs').addEventListener('click', () => { S.layout.logsOpen = !S.layout.logsOpen; applyLayout(); saveLayout(); });
+  $('btnCopyLogs').addEventListener('click', async () => {
+    if (!S.logs.length) { toast('Chưa có log để copy', 'warning'); return; }
+    if (await copyText(logsAsText())) toast('Đã copy logs', 'success'); else toast('Không copy được vào clipboard', 'error');
+  });
+  $('btnClearLogs').addEventListener('click', () => { S.logs = []; renderLogs(); });
+
+  $('btnSettings').addEventListener('click', openSettings);
+  $('btnAddFav').addEventListener('click', () => addRow('fav'));
+  $('btnAddRoot').addEventListener('click', () => addRow('roots'));
+  $('btnSaveSettings').addEventListener('click', saveSettings);
+  $('btnResetSettings').addEventListener('click', resetCurrentTab);
+
+  /* ====================================================================
+   *  KHỞI ĐỘNG
+   * ==================================================================== */
+  async function init() {
+    loadLayout(); loadSettings();
+    renderFav(); renderRoots(); renderCmd(); renderLogs(); updateFilterBtn(); setPvEnabled(false); setQuickEnabled(false);
+    try { S.handles = await IDB.all(); } catch (e) { log('IndexedDB không khả dụng: ' + (e && e.message), 'warning'); }
+    if (!window.showDirectoryPicker) {
+      toast('Trình duyệt không hỗ trợ File System Access. Hãy dùng Chrome/Edge để tự nạp thư mục.', 'warning');
+      log('Không có File System Access API: dùng chế độ chọn thư mục thủ công', 'warning');
+    }
+    if (!window.PDF_WORKER_SRC) log('Thiếu assets/pdfjs/pdf.worker.inline.js: pdf.js chạy worker giả (UI có thể đứng khi mở PDF nặng). Xem ASSETS.md.', 'warning');
+    log('Sẵn sàng');
+  }
+  window.addEventListener('load', init);
   </script>
 </body>
 </html>

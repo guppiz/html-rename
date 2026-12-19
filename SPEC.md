@@ -1,205 +1,104 @@
 # SPEC.md — PDF Rename & Move CMD Generator
 
-> **Spec version:** 0.1 (baseline = hành vi của `index.html` hiện tại)
-> **File code:** `index.html` (single-file, không build)
-> Cấu trúc lấy tinh thần Spec-Driven Development của Spec Kit: **constitution → specify → clarify → plan → tasks → implement → converge**, thu gọn cho project 1 file.
+> **Spec version:** 1.2.3 (CR-40) · **File nguồn:** `index.html` + `assets/` · **Sản phẩm stand-alone:** `dist/index.html` (build bằng `npm run build`).
+> **Mục tiêu:** Ứng dụng HTML 100% offline, mở trực tiếp bằng `file://` (không build, không server) giúp preview PDF nhanh, đổi tên, di chuyển theo gợi ý fuzzy tiếng Việt và xóa vào thùng rác hàng loạt bằng cách sinh lệnh Windows CMD (tự kèm `cd /d`), hỗ trợ launcher CMD tùy chọn.
+> **Trạng thái FR:** `PLANNED` (chưa làm) · `OK` (đạt spec) · `BUG` (lệch spec) · `REMOVED` (đã bỏ, giữ lại dòng + lý do).
 
 ---
 
-## 0. Dành cho agent: ĐỌC TRƯỚC KHI SỬA `index.html`
+## 0. Quy tắc cho Agent (ĐỌC TRƯỚC KHI CODE)
 
-1. Đọc toàn bộ file này. Danh sách chức năng ở mục 3 là **nguồn sự thật** — code phải khớp với nó.
-2. **Cấm** xóa, rút gọn hoặc đổi hành vi bất kỳ `FR-xxx` nào nếu chưa có Change Request (CR) được user duyệt rõ ràng.
-3. Mọi thay đổi đi theo quy trình ở mục 6. Không sửa code trước khi spec được cập nhật.
-4. Sau khi sửa, chạy **Converge Checklist** (mục 7), báo cáo FR nào thêm / sửa / bỏ, rồi ghi Changelog (mục 8).
-5. Gặp điểm mơ hồ: hỏi user (tối đa 5 câu, mỗi lần một nhóm vấn đề) rồi ghi câu trả lời vào spec, không tự đoán.
-6. Trạng thái trong spec: `OK` (đúng spec), `BUG` (code lệch spec, đã biết), `PLANNED` (đã duyệt, chưa làm), `REMOVED` (đã bỏ, **giữ lại dòng** kèm lý do).
+1. Đọc file này trước mọi thay đổi. Bảng FR ở **mục 2** và hợp đồng lệnh ở **mục 3** là nguồn sự thật.
+2. **Cấm** xóa hoặc đổi hành vi bất kỳ `FR-xxx` nào nếu chưa có CR được user duyệt.
+3. Đi đúng quy trình **mục 4**: cập nhật Spec → sửa code đúng phạm vi CR → verify offline & smoke test → rà soát toàn bộ bảng FR → ghi Changelog.
+4. Gặp điểm mơ hồ: hỏi user trước, không tự đoán.
 
 ---
 
-## 1. Constitution (nguyên tắc bất biến)
+## 1. Nguyên tắc bất biến (Constitution)
 
 | ID | Nguyên tắc |
 |----|-----------|
-| P1 | **Tool chỉ sinh lệnh.** Không ghi, xóa, đổi tên hay di chuyển file thật. Người dùng tự copy lệnh vào CMD. |
-| P2 | **100% client-side.** Không upload, không gửi nội dung file hay tên file ra ngoài (file có thể chứa dữ liệu nhạy cảm). Chỉ được tải thư viện/font từ CDN. |
-| P3 | **Single-file `index.html`**, mở trực tiếp bằng trình duyệt, không cần build hay server. |
-| P4 | **Phiên bản CDN được pin cố định:** Bootstrap 5.3.3, Bootstrap Icons 1.11.3, pdf.js 3.11.174 (cả worker). Đổi version phải qua CR. |
-| P5 | **Lệnh sinh ra phải đúng cú pháp Windows CMD** (xem mục 4), đường dẫn luôn đặt trong dấu `"`. |
-| P6 | **Giao diện tiếng Việt**, `lang="vi"`; tên biến/ID code giữ tiếng Anh. |
-| P7 | **Dữ liệu cài đặt chỉ lưu ở `localStorage`**, đúng 2 key đã khai báo ở FR-051/052. |
-| P8 | Chức năng **không bị mất âm thầm**: thêm/bớt/sửa chỉ hợp lệ khi có CR và Changelog. |
+| P1 | **Chỉ sinh lệnh, chỉ đọc.** Trang HTML không tự ghi/xóa/đổi tên/di chuyển file; File System Access API chỉ xin quyền `mode: 'read'`. Thực thi lệnh (nếu dùng) do launcher ngoài (`launcher/`) thực hiện kèm xác nhận Y/N và whitelist theo mục 3. |
+| P2 | **100% offline, hỗ trợ single-file stand-alone.** Mở trực tiếp qua `file://` bằng `index.html` + `assets/` hoặc đóng gói thành **1 file duy nhất `dist/index.html`** qua `npm run build` (`scripts/build.mjs`, Node thuần); 0 request mạng (trừ `xmlns`), không gửi dữ liệu ra ngoài. |
+| P3 | **Worker thật qua Blob URL.** `pdf.js` tạo `Worker` từ `window.PDF_WORKER_SRC` (`assets/pdfjs/pdf.worker.inline.js`) gán `workerPort` để chạy worker thật trên `file://` không đơ UI; thiếu file thì fallback `workerSrc` và ghi cảnh báo vào Logs. |
+| P4 | **Ngôn ngữ & theme đồng bộ `html-ocr`.** Giao diện tiếng Việt (`lang="vi"`), tên biến/hàm/ID tiếng Anh. Bảng màu Google/Material light (`#1a73e8` primary, `#f4f6f9` nền, `#ffffff` card, `#dadce0` viền, `#202124` chữ, `#188038` success, `#b06000` warning, `#d93025` error chỉ dùng cho hành động phá hủy); **1 màu highlight duy nhất** (`#e8f0fe`, viền `#1a73e8`) cho list và popup fuzzy; nền popup/input luôn trắng. |
+| P5 | **Không hộp thoại hệ thống.** Cấm `alert()`, `confirm()`, `prompt()`. Phản hồi dùng Toast (`#toastHost`), lịch sử dùng Logs (`#logBody`), xác nhận xóa dùng Modal trong trang (`#confirmDelModal`). |
+| P6 | **Lưu trữ cục bộ chuẩn hóa.** `localStorage`: `pdf_rename_fav_paths`, `pdf_rename_move_roots`, `pdf_rename_layout` (chỉ đọc `pdf_rename_recommend_paths` để migrate); `IndexedDB`: `pdf_rename_handles` (lưu `FileSystemDirectoryHandle`). |
+| P7 | **Thao tác bàn phím trọn luồng & chống mất tính năng.** Toàn bộ quy trình chính làm được bằng bàn phím (`FR-025`); không thêm/bớt/đổi hành vi âm thầm khi chưa có CR và Changelog. |
 
 ---
 
-## 2. Tổng quan
+## 2. Bảng chức năng (Functional Requirements — 1 dòng / chức năng)
 
-Công cụ giúp đổi tên và di chuyển hàng loạt file PDF nhanh: chọn thư mục → xem preview từng file → gõ tên mới / chọn thư mục đích → tool sinh lệnh `ren` / `move` để dán vào CMD.
+| ID | Chức năng | Hành vi bắt buộc | Code anchor | TT |
+|----|-----------|------------------|-------------|----|
+| FR-001 | Bố cục 2 panel & Splitter | Hai panel ngang `100dvh` không navbar (`#leftPanel` mặc định `440px`, giới hạn `320px`–`60%`; `#rightPanel` preview). Kéo `#splitter` (hoặc `← →` ±16px, double-click về `440px`) lưu `pdf_rename_layout.leftW`. Dưới `992px` xếp dọc, ẩn splitter. `<title>`: *"PDF Rename & Move Tool - CMD Generator"*. | `#leftPanel`, `#rightPanel`, `#splitter`, `setLeft()` | OK |
+| FR-002 | Theme `html-ocr`, Màu nút & Toast | Favicon SVG inline `#1a73e8`, badge phiên bản gọn (`v1.2`) ở đầu panel trái, các khối chức năng dạng card trắng viền `#dadce0`. Primary (`#1a73e8`): Sinh Rename/Move, Move nhanh; Success (`#188038`): Copy CMD; Danger outline (`#d93025`): Xóa file, Xóa lệnh, Xóa log, xóa dòng cài đặt; Secondary outline/active (`#e8f0fe`): nút phụ & toggle. Toast góc trên phải (`#toastHost`) dạng card trắng viền trái 4px theo 4 loại (`success`/`info`/`warning`/`error`), tự ẩn `3s` (`error` `5s`), tối đa 4, nút đóng, không cướp focus. | `#toastHost`, `toast()`, `.badge-version` | OK |
+| FR-003 | Source Path | Input `#txtSourcePath` mặc định `C:\users\Gz\projects`; tự bỏ `\`/`/` cuối khi sinh lệnh; đổi nội dung sẽ cập nhật lại nhãn trong danh sách; thiếu khi sinh lệnh thì toast warning. | `#txtSourcePath`, `cleanSrc()` | OK |
+| FR-004 | Thư mục Yêu thích & Cấp quyền | Dropdown `#selFavPaths` từ Settings: chọn mục sẽ điền Source Path, gọi `requestPermission({ mode: 'read' })` ngay và tự nạp file; chưa liên kết thì mở `showDirectoryPicker` để gắn; bị từ chối hiện thanh cảnh báo `#grantBar`. Nút `#btnGrant` / `#btnGrantBar` xin lại quyền và nạp lại file. | `#selFavPaths`, `#btnGrant`, `#grantBar`, `openFav()` | OK |
+| FR-005 | Chọn thư mục (Browse + Shift fallback) | Nút `#btnBrowse` dùng `showDirectoryPicker({ id: 'pdfrename', mode: 'read' })`; giữ **Shift** (hoặc trình duyệt không hỗ trợ) mở `#fallbackDirInput` (`webkitdirectory`) để mở được Desktop/Documents bị Chrome chặn (không lưu quyền). Luôn chỉ lấy file **cấp 1**, cảnh báo nếu Source Path lệch tên thư mục. | `#btnBrowse`, `#fallbackDirInput`, `onBrowse()`, `onFallbackDir()` | OK |
+| FR-006 | Danh sách file & tự chọn file đầu | Sắp xếp `localeCompare`, badge `#fileCount`; chọn file chỉ đổi `.active` và `scrollIntoView` (giữ vị trí cuộn). Sau khi nạp thư mục: tự chọn & preview **file PDF đầu tiên** (không có PDF thì file đầu) và focus `#lstFileList`. | `#lstFileList`, `setFiles()`, `selectFile()` | OK |
+| FR-007 | Lọc PDF Only | Nút `#btnFilterPdf` toggle hiện tất cả ↔ chỉ `.pdf` (`btn-secondary`, `aria-pressed`); khi toggle sẽ bỏ chọn file và xóa preview; nạp thư mục mới tự tắt lọc. | `#btnFilterPdf`, `S.onlyPdf` | OK |
+| FR-008 | Nhãn trạng thái trong danh sách | Đã Rename hiện `→ tên mới` (`.fnew` xám nghiêng); đã Move hiện thẻ `.fchip` ghi tên thư mục đích (tooltip = đường dẫn đầy đủ); đánh dấu Xóa gạch ngang tên gốc + thẻ đỏ `.fdel` (*Xóa*). | `fillItem()`, `.fchip`, `.fdel` | OK |
+| FR-009 | Render PDF trang 1 & chống nháy | Debounce `30ms`, mở PDF bằng `pdf.js` (worker thật qua Blob), chỉ render trang 1 trước ở chế độ `fit` height với `dpr <= 2`; vẽ ra canvas ẩn rồi copy lên `#pdfCanvas` để không nháy trắng; tự hủy render cũ khi đổi file/trang/zoom. | `openPreview()`, `renderPage()`, `#pdfCanvas` | OK |
+| FR-010 | Cache LRU & Preload ngầm | Cache LRU tối đa 4 tài liệu PDF và 16 trang đã render (theo `docUid:page:scale:dpr`). Sau khi trang 1 hiện, lúc rảnh (`requestIdleCallback`) preload tối đa 9 trang còn lại rồi prefetch trang 1 của file PDF kế sau và kế trước; thao tác user hủy ngay preload; nạp thư mục mới xóa cache. | `PV`, `getDocFor()`, `preloadPages()`, `prefetchNeighbors()` | OK |
+| FR-011 | Chip preview & Trạng thái trống | Chip góc trên trái `#previewFileName` hiện tên gốc kèm `→ tên mới`, `· Move → <thư mục đích>` hoặc `· sẽ xóa` (cắt `...` nếu dài). Chưa chọn, không phải PDF hoặc lỗi mở: hiện `#pvEmpty`, vô hiệu `#pvTools`, ghi log lỗi. | `#previewFileName`, `#pvEmpty`, `clearPdf()` | OK |
+| FR-012 | Toolbar dọc, Zoom & Auto-fit | Thanh dọc sát mép phải `#pvTools`: Trang trước, `n/N`, Trang sau, Zoom in/out (`±0.2`, `0.4–3.0`, sang chế độ `manual`), `%`, Fit height (`fit`). `ResizeObserver` trên `#pvViewport` tự fit lại khi kéo splitter/đổi cỡ cửa sổ ở chế độ `fit`. | `#pvTools`, `zoomBy()`, `updatePvTools()` | OK |
+| FR-013 | Thanh Move/Xóa nhanh trong preview | Overlay đáy preview `#pvQuick`: ô `#pvMovePath` đồng bộ hai chiều với `#txtMovePath` (cùng fuzzy, popup `.move-pop.up` mở lên trên), nút Move `#pvBtnMove`, nút Xóa `#pvBtnDelete`; vô hiệu khi chưa chọn file. | `#pvQuick`, `#pvMovePath`, `syncMoveInputs()` | OK |
+| FR-014 | Đổi tên (Rename) | Chọn file tự điền tên hiện tại bỏ đuôi vào `#txtRename`. Sinh lệnh giữ đuôi gốc (không nối trùng); chặn `\ / : * ? " < > \|` hoặc kết thúc bằng `.`/khoảng trắng; tên không đổi toast info; Rename lại ghi đè dòng cũ; từ chối nếu đang đánh dấu xóa. Thành công tự focus `#txtMovePath`. | `#txtRename`, `#btnGenRename`, `genRename()` | OK |
+| FR-015 | Di chuyển (Move) | Đổi file tự xóa trắng ô Move (chính & nhanh). Sinh Move bỏ `\`/`/` cuối đích; nếu `#txtRename` khác tên hiện tại thì tự sinh luôn lệnh `ren`; nguồn của `move` là tên hiện tại (tên mới nếu đã đổi); Move lại ghi đè dòng cũ; từ chối nếu đang đánh dấu xóa; xong tự focus về `#lstFileList`. | `#txtMovePath`, `#btnGenMove`, `genMove()` | OK |
+| FR-016 | Thư mục gốc gợi ý | Khu vực `#lstRoots` hiện nút từng thư mục gốc từ Settings; bấm toggle chọn/bỏ, xin quyền đọc (hoặc mở chọn thư mục nếu chưa liên kết) và nạp **thư mục con cấp 1** (`#rootStatus` hiện trạng thái & số lượng). | `#lstRoots`, `toggleRoot()`, `resolveHandle()` | OK |
+| FR-017 | Combobox Fuzzy tiếng Việt | Khi ô Move focus, có thư mục gốc active và không chứa `\`/`/`: hiện popup tối đa 8 mục (nền trắng, 1 màu highlight, chọn sẵn mục đầu, kèm tên gốc). Chuỗi tìm: text đang gõ (*typing*) hoặc ô Rename / tên file bỏ đuôi (*file*). Thuật toán: xóa ký tự ẩn (ZWSP/BOM/SHY), bỏ dấu NFKD + `đ→d`, bỏ từ loại hình DN (`cty`, `tnhh`, `cp`, `jsc`, `tm`, `dv`, `sx`…), 2 góc nhìn (đoạn đầu w=1.0, toàn tên w=0.9), chấm điểm R1 trùng (1.0), R2 tiền tố (0.8), R3 viết tắt tuần tự 2–8 chữ (0.6), R4 ghép liền không khoảng trắng (`cty lavifood` ↔ `LA VI FOOD`, `LAVIFOOD JSC`, không khớp nhầm `CÔNG TY ABC`). | `makeCombo()`, `rankSubs()`, `scoreFolder()` | OK |
+| FR-018 | Xóa vào thùng rác (Modal xác nhận) | Nút `#btnDelete`, `#pvBtnDelete` hoặc phím `Delete` trong list: mở modal `#confirmDelModal` (focus sẵn `#btnConfirmDel`, cảnh báo nếu Rename/Move sẽ bị hủy); xác nhận mới đánh dấu xóa (hủy Rename/Move file đó, sinh lệnh PowerShell Recycle Bin); `Esc`/Hủy không đổi gì; đóng modal trả focus về list. Bấm Xóa lần nữa để **bỏ** đánh dấu (không hỏi). | `#btnDelete`, `#confirmDelModal`, `genDelete()`, `applyDelete()` | OK |
+| FR-019 | Khối CMD & thứ tự lệnh | Khối đen chữ xanh JetBrains Mono (`#cmdOutput`, căn trên-trái, 96–128px, tự cuộn cuối) ghim cố định ở `.left-foot`. Thứ tự: mọi `ren` → mọi `move` → mọi lệnh xóa (giữ thứ tự sinh trong từng nhóm); tự chèn `cd /d "<source>"` ở đầu và khi đổi nguồn (ổ gốc viết `D:\`). `#cmdCount` chỉ đếm lệnh thao tác (không tính `cd`). Lệnh giữ nguyên khi nạp thư mục khác; cảnh báo toast nếu tên chứa `%`. | `buildCommands()`, `renderCmd()`, `#cmdOutput` | OK |
+| FR-020 | Copy & Xóa lệnh | `#btnCopyCmd` chép toàn bộ dòng CMD (gồm `cd /d`, có fallback `execCommand` cho `file://`) + toast/log; `#btnClearCmd` xóa sạch `S.ops` và cập nhật lại nhãn danh sách. | `#btnCopyCmd`, `#btnClearCmd`, `copyText()` | OK |
+| FR-021 | Launcher CMD (tùy chọn) | `#btnLaunchCmd` (Mở CMD) và `#btnRunCmd` (Chạy): copy lệnh vào clipboard rồi gọi `pdfrename-cmd://open\|run/?dir=<Source Path>` (`launcher/` đăng ký trên Windows; `run` kiểm whitelist & hỏi Y/N). Sau `2.2s` không mất focus thì toast gợi ý xem `launcher/README.md`. | `#btnLaunchCmd`, `#btnRunCmd`, `launchCmd()` | OK |
+| FR-022 | Panel Logs | Nằm dưới khối CMD ở `.left-foot`: `[HH:MM:SS] msg` (cảnh báo nâu, lỗi đỏ), tối đa 500 dòng, tự cuộn cuối, badge `#logCount`. Nút bật/tắt (lưu `pdf_rename_layout.logsOpen`), Copy logs, Xóa log. Ghi log mọi thao tác chính và lỗi. | `#logBody`, `#btnToggleLogs`, `#btnCopyLogs`, `#btnClearLogs`, `log()` | OK |
+| FR-023 | Modal Cài đặt (2 tab) | `#settingsModal` gồm *Thư mục yêu thích* và *Thư mục gốc để Move*: bảng key/value (Tên, Đường dẫn CMD, liên kết thư mục chỉ đọc + badge trạng thái quyền, xóa dòng, thêm dòng), Khôi phục mặc định theo tab, Hủy, Lưu. Mặc định Yêu thích có `Temp` → `C:\Temps`; tự migrate `pdf_rename_recommend_paths`. | `#settingsModal`, `openSettings()`, `renderKV()`, `loadSettings()` | OK |
+| FR-024 | Validate & Lưu Cài đặt | Tên không rỗng, không trùng (không phân biệt hoa thường) trong cùng tab; đường dẫn dạng `X:\…` hoặc UNC `\\server\share\…`. Dòng sai viền đỏ, chuyển sang tab lỗi, chặn Lưu + toast error. Hợp lệ thì lưu `localStorage`, cập nhật/xóa handle IndexedDB, vẽ lại dropdown & nút gốc (bỏ chọn gốc nếu đã đổi/xóa). | `validateKV()`, `saveSettings()` | OK |
+| FR-025 | Luồng bàn phím đầy đủ | **List:** `↑↓ Home End` chọn file, `Enter`/`Tab` sang Rename (bôi đen), `Delete` xóa/bỏ xóa, `Esc` về Browse. **Rename:** `Enter` sinh Rename → sang Move, `Esc` về list. **Move** (chính/nhanh): `↑↓` đổi mục popup, `Enter` điền mục đang chọn hoặc sinh Move → về list, `Esc` đóng popup rồi về Rename (Move nhanh về list). **Splitter:** `← →` ±16px. | `keydown` listeners (`#lstFileList`, `#txtRename`, `makeCombo()`, `#splitter`) | OK |
+| FR-026 | Build single-file stand-alone | `npm run build` (`scripts/build.mjs`) gom `index.html` + toàn bộ `assets/` (CSS, 20 font `.woff2`/`.woff` dạng `data:` base64, Bootstrap JS, `pdf.min.js`, `pdf.worker.min.js` nhúng vào `window.PDF_WORKER_SRC`) ra đúng 1 file `dist/index.html`, xóa `sourceMappingURL`, kiểm tra 0 tham chiếu `assets/` và 0 URL ngoài. | `scripts/build.mjs`, `package.json`, `dist/index.html` | OK |
 
-**Luồng người dùng chính:** chọn thư mục → chọn file (xem preview) → sửa tên → sinh lệnh Rename và/hoặc Move → Copy → dán vào CMD.
-
----
-
-## 3. Danh sách chức năng (Functional Requirements)
-
-### A. Nguồn & danh sách file
-
-| ID | Chức năng | Hành vi bắt buộc | Code anchor | Trạng thái |
-|----|-----------|------------------|-------------|-----------|
-| FR-001 | Ô Source Path | Input text, có giá trị mặc định, dùng làm tiền tố đường dẫn nguồn khi sinh lệnh. Không tự đồng bộ với thư mục đã chọn. | `#txtSourcePath` | BUG (BUG-01) |
-| FR-002 | Đường dẫn yêu thích | Dropdown "Yêu thích" đổ từ `state.favPaths`; chọn một mục thì điền path vào Source Path. | `#selFavPaths`, `renderFavDropdown()`, `applyFavoritePath()` | OK |
-| FR-003 | Chọn thư mục | Nút 📁 mở hộp chọn thư mục (`webkitdirectory`). Sau khi chọn: nạp file vào `state.files`, tắt filter, reset lựa chọn, tự chọn file đầu tiên nếu có. | `#btnBrowse`, `#fallbackDirInput` | BUG (BUG-03) |
-| FR-004 | Danh sách file | Sắp xếp theo tên (`localeCompare`); mỗi file là một nút; file đang chọn có style `active`; click để chọn; badge hiện số file đang hiển thị. | `#lstFileList`, `renderFileList()`, `#fileCount` | BUG (BUG-07) |
-| FR-005 | Tự chọn file đầu | Sau khi nạp thư mục có ≥ 1 file thì `selectFile(0)` chạy ngay. | handler `onchange` của `#fallbackDirInput` | BUG (BUG-05) |
-| FR-006 | Lọc PDF Only | Nút toggle giữa danh sách đầy đủ và danh sách chỉ `.pdf` (không phân biệt hoa thường). Toggle xong reset `selectedFileIdx = -1`. | `#btnFilterPdf`, `state.isFiltered`, `state.filteredFiles` | BUG (BUG-09) |
-
-### B. Preview PDF
-
-| ID | Chức năng | Hành vi bắt buộc | Code anchor | Trạng thái |
-|----|-----------|------------------|-------------|-----------|
-| FR-010 | Render PDF | Chọn file thì đọc bằng pdf.js và vẽ trang 1 lên canvas. | `selectFile()`, `renderPdfPage()`, `#pdfCanvas` | BUG (BUG-05) |
-| FR-011 | Tên file đang xem | Hiện tên file đang chọn cạnh nhãn "Preview:". | `#previewFileName` | OK |
-| FR-012 | Chuyển trang | Nút Trước/Sau; chỉ báo dạng `n / tổng`; không vượt biên. | `#btnPrevPage`, `#btnNextPage`, `#pageIndicator` | BUG (BUG-06) |
-| FR-013 | Zoom | Nút phóng to / thu nhỏ, mỗi bước 0.2, scale ban đầu 1.2. | `#btnZoomIn`, `#btnZoomOut`, `state.scale` | BUG (BUG-06) |
-
-### C. Đổi tên (Rename)
-
-| ID | Chức năng | Hành vi bắt buộc | Code anchor | Trạng thái |
-|----|-----------|------------------|-------------|-----------|
-| FR-020 | Ô tên mới | Khi chọn file, tự điền tên **không gồm đuôi** vào ô Rename. | `#txtRename`, `splitFileName()` | OK |
-| FR-021 | Sinh lệnh Rename | Cần có file được chọn và tên mới không rỗng, nếu không thì `alert`. Giữ nguyên đuôi file gốc. Thêm 1 dòng lệnh vào khung CMD (mẫu ở mục 4). | `#btnGenRename`, `generateRenameCmd()` | BUG (BUG-01, 04, 10) |
-| FR-022 | Enter để sinh Rename | Nhấn Enter trong ô Rename thì chạy như bấm nút. | listener `keydown` của `#txtRename` | OK |
-
-### D. Di chuyển (Move)
-
-| ID | Chức năng | Hành vi bắt buộc | Code anchor | Trạng thái |
-|----|-----------|------------------|-------------|-----------|
-| FR-030 | Ô đường dẫn đích | Input text nhập thư mục đích. | `#txtMovePath` | OK |
-| FR-031 | Sinh lệnh Move | Cần có file được chọn và đường dẫn đích không rỗng, nếu không thì `alert`. Tên file đích = tên mới (nếu ô Rename có nội dung, kèm đuôi gốc), ngược lại giữ tên cũ. Bỏ dấu `\` `/` ở cuối đường dẫn đích. | `#btnGenMove`, `generateMoveCmd()` | BUG (BUG-01, 02) |
-| FR-032 | Enter để sinh Move | Nhấn Enter trong ô đường dẫn đích thì chạy như bấm nút. | listener `keydown` của `#txtMovePath` | OK |
-| FR-033 | Gợi ý thư mục | Danh sách nút từ `state.recommendPaths`; click một mục thì điền vào ô đường dẫn đích. | `#lstRecommendPath`, `renderRecommendList()` | OK |
-| FR-034 | Highlight fuzzy | Khi gõ vào ô Rename, mục gợi ý nào có tên chứa chuỗi đang gõ (không phân biệt hoa thường) thì được tô vàng (`fuzzy-match`). | `handleRenameInput()` | BUG (BUG-08) |
-
-### E. Khung CMD output
-
-| ID | Chức năng | Hành vi bắt buộc | Code anchor | Trạng thái |
-|----|-----------|------------------|-------------|-----------|
-| FR-040 | Ghi nối lệnh | Mỗi lần sinh lệnh thì thêm **1 dòng mới** vào cuối; lần đầu thì xóa dòng placeholder "Chưa có lệnh...". | `appendCmd()`, `#cmdContent` | OK |
-| FR-041 | Tự cuộn | Sau khi thêm lệnh thì cuộn khung xuống cuối. | `#cmdOutput` | OK |
-| FR-042 | Copy | Nút Copy chép toàn bộ nội dung các dòng lệnh vào clipboard và hiện `alert('Đã copy mã CMD!')`. | `#btnCopyCmd` | BUG (BUG-11) |
-| FR-043 | Xóa log | Nút "Xóa log" đưa khung về placeholder. | `#btnClearCmd` | OK |
-| FR-044 | Giao diện terminal | Nền đen, chữ xanh lá, font JetBrains Mono, tối đa cao 200px và cuộn dọc. | `.cmd-output` | OK |
-
-### F. Cài đặt
-
-| ID | Chức năng | Hành vi bắt buộc | Code anchor | Trạng thái |
-|----|-----------|------------------|-------------|-----------|
-| FR-050 | Mở cài đặt | Nút "Cài đặt" trên navbar mở modal Bootstrap. | `#settingsModal` | OK |
-| FR-051 | Thư mục gợi ý | Textarea mỗi dòng một path; lưu vào `localStorage['pdf_rename_recommend_paths']`; bỏ dòng trống; trim khoảng trắng. | `#txtRecommendEditor`, `saveSettings()` | OK |
-| FR-052 | Đường dẫn yêu thích | Textarea mỗi dòng dạng `Name \| Path`; lưu vào `localStorage['pdf_rename_fav_paths']`; dòng sai định dạng bị bỏ qua. | `#txtFavPathsEditor`, `saveSettings()` | BUG (BUG-04) |
-| FR-053 | Giá trị mặc định | Khi chưa có dữ liệu lưu: gợi ý = `Document`, `Cong van`, `Ho so`, `Phu luc`; yêu thích = `Temp` → `C:\Temps`. | `loadSettings()` | OK |
-| FR-054 | Lưu và đóng | Bấm "Lưu thay đổi" thì lưu, vẽ lại cả dropdown yêu thích lẫn danh sách gợi ý, đóng modal. | `#btnSaveSettings` | OK |
-| FR-055 | Nạp khi mở trang | Khi trang tải xong thì nạp cài đặt và đổ vào textarea, dropdown, danh sách gợi ý. | `window.onload`, `loadSettings()` | OK |
-
-### G. Phi chức năng (NFR)
-
-| ID | Yêu cầu | Trạng thái |
-|----|---------|-----------|
-| NFR-01 | Bố cục 2 cột: trái (`col-lg-4 col-xl-3`) gồm nguồn, danh sách file, rename, move, khung CMD; phải là preview (`col-lg-8 col-xl-9`); co về 1 cột trên màn nhỏ. | OK |
-| NFR-02 | Font Inter (giao diện) và JetBrains Mono (khung lệnh) có fallback. | OK |
-| NFR-03 | Thư viện: Bootstrap CSS/JS 5.3.3, Bootstrap Icons 1.11.3, pdf.js 3.11.174 + worker cùng phiên bản (P4). | OK |
-| NFR-04 | Navbar có tiêu đề "PDF Rename & Move CMD Generator" và icon terminal. | OK |
+**Thư viện & tài nguyên offline (`assets/`, xem `ASSETS.md`):**
+Bootstrap `5.3.3`, Bootstrap Icons `1.11.3`, pdf.js `3.11.174` (`pdf.min.js`, `pdf.worker.min.js`, và `pdf.worker.inline.js` tạo từ `pdf.worker.min.js`), Inter `5.3.1` & JetBrains Mono `5.3.1` (`@fontsource`, subset `latin`, `latin-ext`, `vietnamese`). Đổi phiên bản phải qua CR.
 
 ---
 
-## 4. Hợp đồng định dạng lệnh (KHÔNG đổi nếu chưa có CR)
+## 3. Hợp đồng định dạng lệnh (CMD Contract & Launcher Whitelist)
 
 ```text
-Rename:  ren "<source>\<tên_cũ.ext>" "<tên_mới.ext>"
-Move:    move "<source>\<tên_cũ.ext>" "<đích_không_có_dấu_\_cuối>\<tên_cuối.ext>"
+cd /d "<source>"
+ren "<source>\<tên_gốc.ext>" "<tên_mới.ext>"
+move "<source>\<tên_hiện_tại.ext>" "<đích>\<tên_hiện_tại.ext>"
+powershell -NoProfile -Command "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile('<source>\<tên_gốc.ext>','OnlyErrorDialogs','SendToRecycleBin')"
 ```
 
-- `<source>` lấy từ `#txtSourcePath` (mục tiêu: đã bỏ `\` `/` ở cuối, xem CR-01).
-- `ren` chỉ nhận **tên file** ở đối số thứ hai, không kèm đường dẫn.
-- `<tên_cuối>` = tên mới nếu ô Rename có nội dung, ngược lại là tên cũ.
-- Đuôi file luôn lấy từ file gốc.
+- `<source>` và `<đích>` đã bỏ `\`/`/` cuối; nguồn là ổ gốc viết `cd /d "D:\"`. `ren` chỉ nhận **tên file** ở đối số 2; `move` lấy tên mới nếu file đã Rename; lệnh xóa nhân đôi dấu `'` thành `''`.
+- **Thứ tự xuất:** `cd /d` đầu khối (và chèn lại mỗi khi đổi `<source>`) → mọi `ren` → mọi `move` → mọi lệnh xóa.
+- **Bắt buộc đồng bộ:** Đổi định dạng ở mục này phải cập nhật whitelist trong `launcher/pdfrename-launcher.ps1` cùng lúc.
 
 ---
 
-## 5. Backlog lỗi đã biết và Change Request đề xuất (chờ user duyệt)
+## 4. Quy trình làm việc (CR & Converge Checklist)
 
-> Chưa sửa gì trong code. Mỗi mục chỉ được thực hiện sau khi user duyệt ghi rõ.
-
-| CR | Bug | Mô tả | FR liên quan | Đề xuất | Duyệt? |
-|----|-----|-------|-------------|---------|--------|
-| CR-01 | BUG-01 | Giá trị mặc định `C:\\users\\Gz\\projects\\` có `\\` đôi và `\` cuối nên lệnh ra `...projects\\\file`. | FR-001, 021, 031 | Sửa default thành `C:\users\Gz\projects`; chuẩn hóa source (bỏ `\` `/` cuối) khi sinh lệnh. | ☐ |
-| CR-02 | BUG-02 | Move luôn dùng tên cũ làm nguồn, nên nếu chạy `ren` trước rồi `move` thì `move` báo không thấy file. | FR-021, 031 | **Cần user chọn:** (a) chỉ dùng Move (đã gồm đổi tên); (b) tool nhớ file đã rename và Move dùng tên mới làm nguồn. | ☐ |
-| CR-03 | BUG-03 | `webkitdirectory` lấy cả file ở thư mục con nhưng lệnh chỉ dùng `file.name`. | FR-003, 004 | Chỉ lấy file ở cấp 1 (`webkitRelativePath` có đúng 2 đoạn), hoặc ghép đường dẫn con vào lệnh. | ☐ |
-| CR-04 | BUG-04 | Typo `class,=` ở icon nút Rename và `form-//input` ở textarea yêu thích. | FR-021, 052 | Sửa hai typo. | ☐ |
-| CR-05 | BUG-05 | Chọn file không phải PDF (kể cả `selectFile(0)` tự động) thì pdf.js ném lỗi chưa bắt. | FR-005, 010 | Chỉ render khi đuôi `.pdf`; bọc `try/catch`; file khác thì xóa canvas và hiện thông báo. | ☐ |
-| CR-06 | BUG-06 | Zoom out xuống ≤ 0 thì lỗi; bấm nhanh thì lỗi render chồng canvas. | FR-012, 013 | Giới hạn scale 0.4–3.0; dùng hàng đợi render (`pageRendering` / `pageNumPending`). | ☐ |
-| CR-07 | BUG-07 | `renderFileList()` vẽ lại cả list nên mất vị trí cuộn mỗi lần chọn. | FR-004 | Chỉ toggle class `active`; giữ `scrollTop`. | ☐ |
-| CR-08 | BUG-08 | Fuzzy match yêu cầu thư mục chứa **toàn bộ** tên file nên gần như không bao giờ khớp. | FR-034 | Tách từ, khớp khi chứa ít nhất một từ; bỏ dấu tiếng Việt khi so sánh. | ☐ |
-| CR-09 | BUG-09 | Nút Lọc PDF không hiện trạng thái; toggle xong preview vẫn giữ file cũ. | FR-006 | Đổi style/nhãn nút theo trạng thái; xóa preview khi reset lựa chọn. | ☐ |
-| CR-10 | BUG-10 | Gõ cả đuôi vào ô Rename thì thành `abc.pdf.pdf`. | FR-021, 031 | Nếu tên mới đã kết thúc bằng đúng đuôi gốc thì không nối thêm. | ☐ |
-| CR-11 | BUG-11 | Copy khi chưa có lệnh thì chép luôn dòng placeholder. | FR-042 | Không copy khi chưa có lệnh, thay bằng thông báo. | ☐ |
-| CR-12 | BUG-12 | Code thừa: `state.sourcePath`, `pageNumPending` chưa dùng; `renderRecommendList()` gọi hai lần. | (dọn dẹp) | Dọn, **không đổi hành vi**. | ☐ |
-| CR-13 | BUG-13 | Tên file chứa `%`, `!`, `^`, `&` có thể bị CMD hiểu sai nếu dán vào file `.bat`. | FR-021, 031 | Ghi chú trong UI hoặc escape khi cần. | ☐ |
+Mỗi khi thêm/sửa chức năng (CR mới), thực hiện đúng 5 bước:
+1. **Spec:** Thêm/sửa dòng ở mục 2 (`PLANNED`) + ghi CR ở mục 5 → chờ user duyệt.
+2. **Code:** Cài đặt đúng phạm vi CR, tuân thủ P1–P7, không "tiện tay" đổi hành vi ngoài CR.
+3. **Verify offline:** Mở file HTML trực tiếp bằng `file://` (DevTools → Offline): 0 network request, 0 `alert/confirm/prompt`, kiểm tra `!!window.PDF_WORKER_SRC` và mọi ID trong cột *Code anchor* còn tồn tại.
+4. **Smoke test:** Chọn thư mục/Yêu thích (và `Shift`+Browse) → tự load PDF đầu → zoom/chuyển trang/preload → luồng phím `Enter` Rename → fuzzy Move (`cty lavifood`, `LTN`) → về list → `Delete` modal (`Esc` hủy / `Enter` xác nhận) → kiểm tra thứ tự `cd /d` / `ren` / `move` / xóa → Copy/Logs/Settings/Splitter.
+5. **Converge:** Rà soát từng dòng `FR-001 → FR-025`, đổi trạng thái sang `OK`, ghi Changelog mục 5 và báo cáo rõ FR thêm / sửa / bỏ.
 
 ---
 
-## 6. Quy trình thay đổi (thu gọn từ Spec Kit)
+## 5. Changelog & Change Requests
 
-| Bước | Spec Kit | Việc phải làm ở project này |
-|------|----------|----------------------------|
-| 1 | constitution | Kiểm tra thay đổi có vi phạm P1–P8 không. Nếu có, dừng và hỏi user. |
-| 2 | specify | Thêm CR mới ở mục 5: **cái gì, vì sao**, FR bị ảnh hưởng, hành vi mong muốn. Chưa nói đến cách code. |
-| 3 | clarify | Mơ hồ thì hỏi user (tối đa 5 câu); ghi câu trả lời vào CR. |
-| 4 | *(user duyệt)* | Tick `☑` ở cột "Duyệt?". Chưa duyệt thì không sửa code. |
-| 5 | plan | Ghi ngắn: sửa hàm / phần tử nào, có chạm FR khác không. |
-| 6 | tasks | Chia việc nhỏ; mỗi task ghi FR liên quan. |
-| 7 | implement | Sửa `index.html` đúng phạm vi CR. Không "tiện tay" đổi thứ khác. |
-| 8 | analyze / converge | Chạy **Converge Checklist** (mục 7) cho **toàn bộ** FR, không chỉ FR vừa sửa. |
-| 9 | ghi nhận | Cập nhật bảng FR (trạng thái), thêm dòng Changelog, tăng Spec version. |
-
-**Khi thêm chức năng mới:** thêm dòng `FR-xxx` mới (ID chưa dùng, không tái sử dụng ID cũ), có hành vi, code anchor và checklist.
-**Khi bỏ chức năng:** đổi trạng thái thành `REMOVED`, ghi lý do và CR đã duyệt; **không xóa dòng**.
-**Khi sửa hành vi:** sửa cột "Hành vi bắt buộc" trước, rồi mới sửa code; ghi trong Changelog.
-
----
-
-## 7. Converge Checklist (chạy sau MỌI lần sửa code)
-
-Agent đọc lại `index.html` và xác nhận từng mục. Mục nào không còn đúng thì phải có CR được duyệt đi kèm.
-
-**Cấu trúc**
-- [ ] Tất cả ID trong cột "Code anchor" vẫn tồn tại trong `index.html`.
-- [ ] Không có FR nào mất mà không có CR, và không có hành vi mới nào chưa được ghi vào spec.
-- [ ] CDN và phiên bản khớp NFR-03 / P4; không có lời gọi mạng nào khác ngoài CDN (P2).
-
-**Chức năng**
-- [ ] FR-001/002/003/004/005/006: nguồn, yêu thích, chọn thư mục, danh sách, tự chọn file đầu, lọc PDF.
-- [ ] FR-010/011/012/013: render PDF, tên file đang xem, chuyển trang, zoom.
-- [ ] FR-020/021/022: điền tên, sinh Rename, Enter.
-- [ ] FR-030/031/032/033/034: ô đích, sinh Move, Enter, gợi ý thư mục, highlight fuzzy.
-- [ ] FR-040/041/042/043/044: ghi nối lệnh, tự cuộn, copy, xóa log, style terminal.
-- [ ] FR-050/051/052/053/054/055: modal, lưu gợi ý, lưu yêu thích, mặc định, lưu và đóng, nạp khi mở trang.
-- [ ] NFR-01/02/04: bố cục 2 cột, font, navbar.
-
-**Kiểm thử tay tối thiểu (smoke test)**
-1. Mở trang, chưa chọn gì: khung CMD hiện placeholder; Cài đặt có dữ liệu mặc định.
-2. Chọn thư mục có vài PDF: list hiện đúng, badge đúng số, file đầu được chọn và preview hiện.
-3. Gõ tên mới + bấm Sinh Rename: ra đúng 1 dòng `ren "..." "..."`, giữ đuôi.
-4. Điền đích + bấm Sinh Move: ra đúng 1 dòng `move "..." "..."`, không dư dấu `\`.
-5. Gõ trùng một phần tên thư mục gợi ý: mục đó được tô vàng.
-6. Copy: clipboard chứa đủ các dòng; Xóa log: về placeholder.
-7. Sửa Cài đặt → Lưu → tải lại trang: dữ liệu còn nguyên.
-8. Lọc PDF Only: chỉ còn file `.pdf`; bấm lại: trở về đầy đủ.
-
----
-
-## 8. Changelog
-
-| Spec ver | Ngày | Thay đổi | CR |
-|----------|------|---------|----|
-| 0.1 | 2026-12-06 | Lập spec baseline từ `index.html` hiện tại: 31 FR + 4 NFR, ghi nhận 13 lỗi đã biết ở mục 5. Chưa sửa code. | — |
+| Ver / CR | Ngày | Nội dung | FR ảnh hưởng | TT |
+|----------|------|----------|--------------|----|
+| v1.0 / CR-01..25 | 2026-12-06 | Phiên bản offline đầy đủ: bố cục 2 panel + splitter, preview pdf.js fit height/zoom, Rename/Move/fuzzy tiếng Việt, CMD xếp `ren` trên `move`, Logs, Settings key/value + IndexedDB, phím tắt, sửa BUG-01..18. | FR-001 → FR-025 | ☑ Hoàn thành |
+| v1.1 / CR-26..35 | 2026-12-13 | Worker thật qua Blob (`pdf.worker.inline.js`), preload & cache LRU; xóa vào thùng rác; thanh Move/Xóa nhanh trong preview; thẻ đích trong list; tự xin quyền + nút Cấp quyền; tự load PDF đầu & focus list sau Move; sửa fuzzy DN + R4 ghép liền; popup trắng 1 màu highlight; launcher Mở CMD/Chạy. | FR-002, 004, 006, 008–010, 013, 015, 017, 018, 021 | ☑ Hoàn thành |
+| v1.1.1 / CR-36 | 2026-12-14 | Giữ `Shift` khi bấm 📁 dùng `webkitdirectory` (mở được Desktop/Documents bị Chrome chặn, chỉ lấy file cấp 1). | FR-005 | ☑ Hoàn thành |
+| v1.2 / CR-37..38 | 2026-12-16 | Tự chèn `cd /d "<Source Path>"` ở đầu khối CMD và mỗi khi đổi nguồn (badge không đếm `cd`); bắt buộc xác nhận xóa file qua modal `#confirmDelModal` (tương ứng `index - 261216 - them cd command.html`). | FR-018, FR-019, mục 3 | ☑ Hoàn thành |
+| v1.2.1 | 2026-12-19 | Tinh gọn toàn bộ `SPEC.md` theo phong cách gọn nhẹ của `html-ocr/SPEC.md` (1 dòng/FR, bỏ các mục trùng lặp, giữ nguyên toàn bộ yêu cầu & hợp đồng lệnh của bản v1.2). | Toàn bộ SPEC | ☑ Hoàn thành |
+| v1.2.2 / CR-39 | 2026-12-19 | Chuẩn hóa `index.html` từ bản `261216`, dọn file thừa (`old SPEC.md`, `fonts.css` gốc), tạo `assets/pdfjs/pdf.worker.inline.js` (worker thật trên `file://`), đồng bộ style/theme theo `html-ocr` (bảng màu `#1a73e8`/`#f4f6f9`/`#dadce0`, card section, toast viền trái 4px, favicon SVG inline, badge `v1.2`, stage preview `#f1f3f4`). | P4, FR-001, FR-002, FR-009 | ☑ Hoàn thành |
+| v1.2.3 / CR-40 | 2026-12-19 | Thêm script đóng gói Node thuần (`package.json`, `scripts/build.mjs`) build thành 1 file HTML stand-alone duy nhất `dist/index.html` (~2.64 MB, nhúng toàn bộ CSS, 20 font base64, Bootstrap Icons, Bootstrap JS, pdf.js & worker inline). | P2, FR-026 | ☑ Hoàn thành |

@@ -1,0 +1,10 @@
+{
+  "name": "html-rename",
+  "version": "1.2.3",
+  "private": true,
+  "type": "module",
+  "description": "Single-file offline PDF Rename & Move CMD Generator",
+  "scripts": {
+    "build": "node scripts/build.mjs"
+  }
+}
